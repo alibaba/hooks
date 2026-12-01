@@ -9,6 +9,7 @@ import {
   isThenable,
   isUndef,
 } from '../';
+import depsAreSame from '../depsAreSame';
 
 describe('shared utils methods', () => {
   test('isBoolean', () => {
@@ -83,5 +84,12 @@ describe('shared utils methods', () => {
     expect(isThenable([])).toBe(false);
     expect(isThenable(null)).toBe(false);
     expect(isThenable(undefined)).toBe(false);
+  });
+
+  test('depsAreSame', () => {
+    expect(depsAreSame([1, 'a'], [1, 'a'])).toBe(true);
+    expect(depsAreSame([1], [2])).toBe(false);
+    expect(depsAreSame([1], [1, 2])).toBe(false);
+    expect(depsAreSame([1, 2], [1])).toBe(false);
   });
 });
