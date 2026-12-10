@@ -50,8 +50,10 @@ function useRafInterval(
 
   const fnRef = useLatest(fn);
   const timerRef = useRef<Handle>(undefined);
+  const cancelledRef = useRef(false);
 
   const clear = useCallback(() => {
+    cancelledRef.current = true;
     if (timerRef.current) {
       clearRafInterval(timerRef.current);
     }
@@ -61,12 +63,15 @@ function useRafInterval(
     if (!isNumber(delay) || delay < 0) {
       return;
     }
+    cancelledRef.current = false;
     if (immediate) {
       fnRef.current();
     }
-    timerRef.current = setRafInterval(() => {
-      fnRef.current();
-    }, delay);
+    if (!cancelledRef.current) {
+      timerRef.current = setRafInterval(() => {
+        fnRef.current();
+      }, delay);
+    }
     return clear;
   }, [delay]);
 
