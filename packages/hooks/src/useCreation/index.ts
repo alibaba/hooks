@@ -9,8 +9,8 @@ const useCreation = <T>(factory: () => T, deps: DependencyList) => {
     initialized: false,
   });
   if (current.initialized === false || !depsAreSame(current.deps, deps)) {
-    current.deps = deps;
     current.obj = factory();
+    current.deps = deps;
     current.initialized = true;
   }
   return current.obj;
