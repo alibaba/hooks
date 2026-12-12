@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { createElement } from 'react';
+import { createElement, useEffect } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import type { Options } from '../index';
@@ -162,6 +162,34 @@ describe('useStorageState', () => {
     act(() => hook.result.current.setState(undefined));
     expect(hook.result.current.state).toBeUndefined();
   });
+
+  test.each([false, true])(
+    'should use stored preferences for updates in a mount effect (StrictMode: %s)',
+    (reactStrictMode) => {
+      const storage = new TestStorage();
+      storage.setItem('preferences', JSON.stringify({ theme: 'dark' }));
+      const useStorageState = createUseStorageState(() => storage);
+
+      const { result, unmount } = renderHook(
+        () => {
+          const [preferences, setPreferences] = useStorageState<Record<string, string>>(
+            'preferences',
+            { defaultValue: {}, getInitialValueInEffect: true },
+          );
+          useEffect(() => {
+            setPreferences((prev) => ({ ...prev, locale: 'en' }));
+          }, [setPreferences]);
+          return preferences;
+        },
+        { reactStrictMode },
+      );
+
+      const expected = { theme: 'dark', locale: 'en' };
+      expect(result.current).toEqual(expected);
+      expect(storage.getItem('preferences')).toBe(JSON.stringify(expected));
+      unmount();
+    },
+  );
 
   test('should not read storage in SSR when getInitialValueInEffect is true', () => {
     const storage = new TestStorage();
