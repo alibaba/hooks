@@ -3,26 +3,34 @@ import isPlainObject from 'lodash/isPlainObject';
 import useCreation from '../useCreation';
 import useUpdate from '../useUpdate';
 
-// k:v 原对象:代理过的对象
-const proxyMap = new WeakMap();
+// k:v 原对象: (更新回调: 代理过的对象)
+// The update callback is part of the key. One raw object can be used by
+// more than one component, and each component needs a proxy that calls
+// its own update function.
+const proxyMap = new WeakMap<object, WeakMap<() => void, any>>();
 // k:v 代理过的对象:原对象
-const rawMap = new WeakMap();
+const rawMap = new WeakMap<object, any>();
 
 function observer<T extends Record<string, any>>(initialVal: T, cb: () => void): T {
-  const existingProxy = proxyMap.get(initialVal);
+  // Unwrap a proxy created for another component instead of returning it.
+  // That proxy would call the other component's update function, so this
+  // component would never re-render. See issue 839 for the original guard
+  // against proxying a proxy.
+  const raw: T = rawMap.get(initialVal) ?? initialVal;
+
+  let proxies = proxyMap.get(raw);
+  if (!proxies) {
+    proxies = new WeakMap();
+    proxyMap.set(raw, proxies);
+  }
 
   // 添加缓存 防止重新构建proxy
+  const existingProxy = proxies.get(cb);
   if (existingProxy) {
     return existingProxy;
   }
 
-  // 防止代理已经代理过的对象
-  // https://github.com/alibaba/hooks/issues/839
-  if (rawMap.has(initialVal)) {
-    return initialVal;
-  }
-
-  const proxy = new Proxy<T>(initialVal, {
+  const proxy = new Proxy<T>(raw, {
     get(target, key, receiver) {
       const res = Reflect.get(target, key, receiver);
 
@@ -48,8 +56,8 @@ function observer<T extends Record<string, any>>(initialVal: T, cb: () => void):
     },
   });
 
-  proxyMap.set(initialVal, proxy);
-  rawMap.set(proxy, initialVal);
+  proxies.set(cb, proxy);
+  rawMap.set(proxy, raw);
 
   return proxy;
 }
@@ -59,9 +67,7 @@ function useReactive<S extends Record<string, any>>(initialState: S): S {
   const stateRef = useRef<S>(initialState);
 
   const state = useCreation(() => {
-    return observer(stateRef.current, () => {
-      update();
-    });
+    return observer(stateRef.current, update);
   }, []);
 
   return state;
