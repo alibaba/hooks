@@ -382,6 +382,24 @@ describe('useRequest', () => {
     hook.unmount();
   });
 
+  test('run reports a callback exception even with a service error handler', async () => {
+    errorSpy.mockClear();
+    const error = new Error('could not update the view');
+    const onError = vi.fn();
+    const { result, unmount } = setUp(async () => 'saved', {
+      manual: true,
+      onError,
+      onSuccess: () => {
+        throw error;
+      },
+    });
+
+    await act(async () => result.current.run());
+    expect(onError).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(error);
+    unmount();
+  });
+
   test('run should stay silent when the request is cancelled', async () => {
     errorSpy.mockClear();
     act(() => {

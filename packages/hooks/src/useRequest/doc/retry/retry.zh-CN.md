@@ -34,3 +34,4 @@ const { data, run } = useRequest(getUsername, {
 
 - `options.retryCount`、`options.retryInterval` 支持动态变化。
 - `cancel` 可以取消正在进行的重试行为。
+- 请求成功后，`onSuccess` 或 `onFinally` 抛出的异常会通过 `runAsync` 返回的 Promise 传给调用方，不会触发重试。
