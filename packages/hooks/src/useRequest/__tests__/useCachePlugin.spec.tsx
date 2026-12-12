@@ -41,6 +41,61 @@ describe('useCachePlugin', () => {
     expect(hook2.result.current.loading).toBe(false);
   });
 
+  test.each([false, true])(
+    'a pending request should not overwrite a different cacheKey (strict: %s)',
+    async (reactStrictMode) => {
+      const keyA = `project-a-${reactStrictMode}`;
+      const keyB = `project-b-${reactStrictMode}`;
+      const options = { manual: true, staleTime: -1 };
+      const peer = renderHook(() => useRequest(request, { ...options, cacheKey: keyB }), {
+        reactStrictMode,
+      });
+      act(() => peer.result.current.mutate('project B'));
+
+      const hook = renderHook((cacheKey: string) => useRequest(request, { ...options, cacheKey }), {
+        initialProps: keyA,
+        reactStrictMode,
+      });
+      act(() => hook.result.current.run(1));
+      hook.rerender(keyB);
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      expect(hook.result.current.loading).toBe(false);
+      expect(peer.result.current.data).toBe('project B');
+      await act(async () => {
+        await expect(hook.result.current.runAsync(2)).resolves.toBe('project B');
+      });
+      hook.unmount();
+      peer.unmount();
+      clearCache([keyA, keyB]);
+    },
+  );
+
+  test('a request started without caching should stay uncached when the key is restored', async () => {
+    const setCache = vi.fn();
+    const hook = renderHook(
+      (cacheKey?: string) =>
+        useRequest(request, { manual: true, cacheKey, setCache, getCache: () => undefined }),
+      { initialProps: 'project' },
+    );
+    act(() => hook.result.current.run(1));
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(setCache).toHaveBeenCalledTimes(1);
+
+    hook.rerender(undefined);
+    act(() => hook.result.current.run(2));
+    hook.rerender('project');
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(setCache).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
+
   test('useRequest staleTime should work', async () => {
     await testCacheKey({
       cacheKey: 'testStaleTime',

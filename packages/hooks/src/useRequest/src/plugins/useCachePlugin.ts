@@ -20,6 +20,7 @@ const useCachePlugin: Plugin<any, any[]> = (
   const unSubscribeRef = useRef<() => void>(undefined);
 
   const currentPromiseRef = useRef<Promise<any>>(undefined);
+  const requestRef = useRef<{ key: string; params: unknown[] }>(undefined);
 
   const _setCache = (key: string, cachedData: CachedData) => {
     if (customSetCache) {
@@ -91,6 +92,7 @@ const useCachePlugin: Plugin<any, any[]> = (
       }
     },
     onRequest: (service, args) => {
+      requestRef.current = { key: cacheKey, params: args };
       let servicePromise = getCachePromise(cacheKey);
 
       // If has servicePromise, and is not trigger by self, then use it
@@ -104,7 +106,8 @@ const useCachePlugin: Plugin<any, any[]> = (
       return { servicePromise };
     },
     onSuccess: (data, params) => {
-      if (cacheKey) {
+      // Fetch passes the same params array to both handlers, but the cache key can change.
+      if (requestRef.current?.key === cacheKey && requestRef.current.params === params) {
         // cancel subscribe, avoid trgger self
         unSubscribeRef.current?.();
         _setCache(cacheKey, {
