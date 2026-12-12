@@ -14,6 +14,44 @@ describe('useRetryPlugin', () => {
   let hook: RenderHookResult<any, any>;
   let hook2: RenderHookResult<any, any>;
 
+  test.each(['onSuccess', 'onFinally'] as const)(
+    'does not retry a successful request when %s throws',
+    async (callback) => {
+      const service = vi.fn(async () => 'saved');
+      const error = new Error('callback error');
+      const onError = vi.fn();
+      const callbacks = { onSuccess: vi.fn(), onFinally: vi.fn() };
+      callbacks[callback].mockImplementation(() => {
+        throw error;
+      });
+      const { result, unmount } = setUp(service, {
+        manual: true,
+        retryCount: 1,
+        retryInterval: 100,
+        loadingDelay: 50,
+        onError,
+        ...callbacks,
+      });
+
+      try {
+        await act(async () => {
+          await expect(result.current.runAsync()).rejects.toBe(error);
+          await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(service).toHaveBeenCalledTimes(1);
+        expect(callbacks.onSuccess).toHaveBeenCalledTimes(1);
+        expect(callbacks.onFinally).toHaveBeenCalledTimes(1);
+        expect(callbacks.onFinally).toHaveBeenCalledWith([], 'saved', undefined);
+        expect(onError).not.toHaveBeenCalled();
+        expect(result.current.data).toBe('saved');
+        expect(result.current.error).toBeUndefined();
+        expect(result.current.loading).toBe(false);
+      } finally {
+        unmount();
+      }
+    },
+  );
+
   test('useRetryPlugin should work', async () => {
     let errorCallback: any;
     act(() => {
