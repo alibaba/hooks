@@ -285,4 +285,81 @@ describe('test useReactive feature', () => {
     expect(proxy.value).toBeUndefined();
     expect(parent.value).toBeUndefined();
   });
+
+  test('remounting with the same initial object still triggers updates', () => {
+    const initial = { count: 0 };
+
+    const first = renderHook(() => useReactive(initial));
+    act(() => {
+      first.result.current.count += 1;
+    });
+    expect(first.result.current.count).toBe(1);
+    first.unmount();
+
+    let renders = 0;
+    const second = renderHook(() => {
+      renders += 1;
+      return useReactive(initial);
+    });
+    const rendersBefore = renders;
+
+    act(() => {
+      second.result.current.count += 1;
+    });
+
+    expect(second.result.current.count).toBe(2);
+    expect(renders).toBeGreaterThan(rendersBefore);
+    second.unmount();
+  });
+
+  test('two hooks sharing one initial object update their own component', () => {
+    const initial = { count: 0 };
+    let rendersA = 0;
+    let rendersB = 0;
+
+    const a = renderHook(() => {
+      rendersA += 1;
+      return useReactive(initial);
+    });
+    const b = renderHook(() => {
+      rendersB += 1;
+      return useReactive(initial);
+    });
+    const rendersBBefore = rendersB;
+
+    act(() => {
+      b.result.current.count += 1;
+    });
+
+    expect(b.result.current.count).toBe(1);
+    expect(rendersB).toBeGreaterThan(rendersBBefore);
+    expect(rendersA).toBeGreaterThan(0);
+    a.unmount();
+    b.unmount();
+  });
+
+  test('a nested object from another reactive state updates the receiving component', () => {
+    const a = renderHook(() => useReactive({ nested: { count: 0 } }));
+    let rendersB = 0;
+    const b = renderHook(() => {
+      rendersB += 1;
+      return useReactive<{ nested?: { count: number } }>({});
+    });
+
+    act(() => {
+      b.result.current.nested = a.result.current.nested;
+    });
+    const rendersBBefore = rendersB;
+
+    act(() => {
+      if (b.result.current.nested) {
+        b.result.current.nested.count += 1;
+      }
+    });
+
+    expect(b.result.current.nested?.count).toBe(1);
+    expect(rendersB).toBeGreaterThan(rendersBBefore);
+    a.unmount();
+    b.unmount();
+  });
 });
