@@ -1,6 +1,5 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import useLatest from '../useLatest';
-import useMount from '../useMount';
 import { isString } from '../utils';
 import type { BasicTarget } from '../utils/domTarget';
 import { getTargetElement } from '../utils/domTarget';
@@ -21,22 +20,19 @@ const useDrag = <T>(data: T, target: BasicTarget, options: Options = {}) => {
   const dataRef = useLatest(data);
   const imageElementRef = useRef<Element>(undefined);
 
-  const { dragImage } = optionsRef.current;
+  const image = options.dragImage?.image;
 
-  useMount(() => {
-    if (dragImage?.image) {
-      const { image } = dragImage;
-
-      if (isString(image)) {
-        const imageElement = new Image();
-
-        imageElement.src = image;
-        imageElementRef.current = imageElement;
-      } else {
-        imageElementRef.current = image;
-      }
+  useEffect(() => {
+    if (!image) {
+      imageElementRef.current = undefined;
+    } else if (isString(image)) {
+      const imageElement = new Image();
+      imageElement.src = image;
+      imageElementRef.current = imageElement;
+    } else {
+      imageElementRef.current = image;
     }
-  });
+  }, [image]);
 
   useEffectWithTarget(
     () => {
@@ -49,6 +45,7 @@ const useDrag = <T>(data: T, target: BasicTarget, options: Options = {}) => {
         optionsRef.current.onDragStart?.(event);
         event.dataTransfer.setData('custom', JSON.stringify(dataRef.current));
 
+        const { dragImage } = optionsRef.current;
         if (dragImage?.image && imageElementRef.current) {
           const { offsetX = 0, offsetY = 0 } = dragImage;
 
