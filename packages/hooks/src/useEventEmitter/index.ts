@@ -6,7 +6,9 @@ export class EventEmitter<T> {
   private subscriptions = new Set<Subscription<T>>();
 
   emit = (val: T) => {
-    for (const subscription of this.subscriptions) {
+    // Notify a snapshot so a listener subscribed while emitting does not
+    // receive the event that was already in flight.
+    for (const subscription of [...this.subscriptions]) {
       subscription(val);
     }
   };

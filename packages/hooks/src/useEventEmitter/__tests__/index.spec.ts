@@ -25,6 +25,23 @@ describe('useEventEmitter', () => {
     expect(received).toEqual([1, 3]);
   });
 
+  test('does not deliver an in-flight event to a listener subscribed during emit', () => {
+    const emitter = new EventEmitter<number>();
+    const received: string[] = [];
+    const subscriptions = (emitter as any).subscriptions as Set<(value: number) => void>;
+    const late = (value: number) => received.push(`late:${value}`);
+    subscriptions.add((value) => {
+      received.push(`first:${value}`);
+      subscriptions.add(late);
+    });
+
+    emitter.emit(1);
+    expect(received).toEqual(['first:1']);
+
+    emitter.emit(2);
+    expect(received).toEqual(['first:1', 'first:2', 'late:2']);
+  });
+
   const setUp = () =>
     renderHook(() => {
       const event$ = useEventEmitter<number>();
