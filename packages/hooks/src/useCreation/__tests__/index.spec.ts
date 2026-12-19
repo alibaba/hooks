@@ -37,4 +37,14 @@ describe('useCreation', () => {
     });
     expect(hook.result.current.foo).not.toBe(foo);
   });
+
+  test('should recreate when a dependency is added', () => {
+    const hook = renderHook(
+      ({ deps }: { deps: unknown[] }) => useCreation(() => new Foo(), deps),
+      { initialProps: { deps: [1] } },
+    );
+    const foo = hook.result.current;
+    hook.rerender({ deps: [1, 2] });
+    expect(hook.result.current).not.toBe(foo);
+  });
 });
