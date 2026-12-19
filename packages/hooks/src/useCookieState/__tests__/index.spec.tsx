@@ -110,6 +110,19 @@ describe('useCookieState', () => {
     expect(hook.result.current.state).toBe('hello world, zhangsan');
   });
 
+  test('should apply batched functional updates in order', () => {
+    const COOKIE = 'test-batched-func-updater';
+    const hook = setUp(COOKIE, {
+      defaultValue: 'A',
+    });
+    act(() => {
+      hook.result.current.setState((state) => `${state}1`);
+      hook.result.current.setState((state) => `${state}2`);
+    });
+    expect(hook.result.current.state).toBe('A12');
+    expect(Cookies.get(COOKIE)).toBe('A12');
+  });
+
   test('using the same cookie name', () => {
     const COOKIE_NAME = 'test-same-cookie-name';
     const { result: result1 } = setUp(COOKIE_NAME, { defaultValue: 'A' });
