@@ -3,9 +3,14 @@ export default function limit(fn: any, timespan: number) {
   return (...args: any[]) => {
     if (pending) return;
     pending = true;
-    fn(...args);
-    setTimeout(() => {
-      pending = false;
-    }, timespan);
+    try {
+      fn(...args);
+    } finally {
+      // Schedule the reset even when fn throws, otherwise pending stays
+      // true and every later call is silently dropped.
+      setTimeout(() => {
+        pending = false;
+      }, timespan);
+    }
   };
 }
