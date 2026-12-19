@@ -64,16 +64,16 @@ const useVirtualList = <T = any>(list: T[], options: Options<T>) => {
     }
 
     let sum = 0;
-    let endIndex = 0;
+    let count = 0;
     for (let i = fromIndex; i < list.length; i++) {
       const height = itemHeightRef.current(i, list[i]);
       sum += height;
-      endIndex = i;
+      count += 1;
       if (sum >= containerHeight) {
         break;
       }
     }
-    return endIndex - fromIndex;
+    return count;
   };
 
   const getOffset = (scrollTop: number) => {
@@ -81,16 +81,14 @@ const useVirtualList = <T = any>(list: T[], options: Options<T>) => {
       return Math.floor(scrollTop / itemHeightRef.current);
     }
     let sum = 0;
-    let offset = 0;
     for (let i = 0; i < list.length; i++) {
       const height = itemHeightRef.current(i, list[i]);
       sum += height;
-      if (sum >= scrollTop) {
-        offset = i;
-        break;
+      if (sum > scrollTop) {
+        return i;
       }
     }
-    return offset + 1;
+    return list.length;
   };
 
   // 获取上部高度

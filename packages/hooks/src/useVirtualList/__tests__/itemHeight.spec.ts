@@ -34,6 +34,13 @@ function setup(itemHeight: Options<number>['itemHeight'], inline = false) {
 }
 
 describe('itemHeight changes', () => {
+  test('includes the first item at the top with a height callback', () => {
+    const { result } = setup(() => 30);
+    expect(result.current[0]).toHaveLength(10);
+    expect(result.current[0][0].index).toBe(0);
+    expect(result.current[0][9].index).toBe(9);
+  });
+
   test('updates the total scroll area and scrollTo with a new numeric height', () => {
     const { result, rerender, wrapper, container } = setup(30);
     act(() => result.current[1](20));
@@ -79,7 +86,8 @@ describe('itemHeight changes', () => {
     rerender(() => 30);
     expect(result.current[0]).toBe(previousList);
     rerender(() => 60);
-    expect(result.current[0]).toHaveLength(4);
+    expect(result.current[0]).toHaveLength(5);
+    expect(result.current[0][0].index).toBe(0);
     container.scrollTop = 1200;
     fireEvent.scroll(container);
     expect(result.current[0][0].index).toBe(20);
