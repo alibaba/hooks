@@ -72,6 +72,54 @@ describe('useCachePlugin', () => {
     expect(hook3.result.current.loading).toBe(false);
   });
 
+  test('useRequest default staleTime should never treat cached data as fresh', async () => {
+    const service = vi.fn(request);
+    const hook = setup(service, { cacheKey: 'testDefaultStaleTime', manual: true });
+
+    await act(async () => {
+      hook.result.current.run(1);
+      vi.advanceTimersByTime(1000);
+    });
+    expect(service).toHaveBeenCalledTimes(1);
+
+    // The cache entry was written at this exact millisecond: it must still be stale.
+    act(() => {
+      hook.result.current.mutate('local');
+      hook.result.current.refresh();
+    });
+    expect(service).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.loading).toBe(true);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(hook.result.current.data).toBe('success');
+    expect(hook.result.current.loading).toBe(false);
+  });
+
+  test('useRequest staleTime should expire once it has elapsed', async () => {
+    const service = vi.fn(request);
+    const hook = setup(service, { cacheKey: 'testStaleTimeExpire', staleTime: 3000, manual: true });
+
+    await act(async () => {
+      hook.result.current.run(1);
+      vi.advanceTimersByTime(1000);
+    });
+    expect(service).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      vi.advanceTimersByTime(2999);
+      hook.result.current.refresh();
+    });
+    expect(service).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+      hook.result.current.refresh();
+    });
+    expect(service).toHaveBeenCalledTimes(2);
+  });
+
   test('useRequest cacheTime should work', async () => {
     await testCacheKey({
       cacheKey: 'testCacheTime',

@@ -47,7 +47,7 @@ const useCachePlugin: Plugin<any, any[]> = (
     if (cacheData && Object.hasOwnProperty.call(cacheData, 'data')) {
       fetchInstance.state.data = cacheData.data;
       fetchInstance.state.params = cacheData.params;
-      if (staleTime === -1 || Date.now() - cacheData.time <= staleTime) {
+      if (staleTime === -1 || Date.now() - cacheData.time < staleTime) {
         fetchInstance.state.loading = false;
       }
     }
@@ -75,7 +75,7 @@ const useCachePlugin: Plugin<any, any[]> = (
       }
 
       // If the data is fresh, stop request
-      if (staleTime === -1 || Date.now() - cacheData.time <= staleTime) {
+      if (staleTime === -1 || Date.now() - cacheData.time < staleTime) {
         return {
           loading: false,
           data: cacheData?.data,
