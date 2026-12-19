@@ -130,6 +130,29 @@ describe('useCountDown', () => {
     expect(onEnd).toHaveBeenCalled();
   });
 
+  test('onEnd should fire without waiting an interval when target date already passed', () => {
+    const onEnd = vi.fn();
+    const { result } = setup({
+      targetDate: Date.now() - 5000,
+      interval: 60 * 1000,
+      onEnd,
+    });
+    expect(result.current[0]).toBe(0);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  test('invalid target date should settle at 0 instead of NaN', () => {
+    const onEnd = vi.fn();
+    const { result } = setup({
+      targetDate: 'not-a-date',
+      interval: 1000,
+      onEnd,
+    });
+    expect(result.current[0]).toBe(0);
+    expect(result.current[1].seconds).toBe(0);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
   test('timeLeft should be 0 when target date less than current time', () => {
     const { result } = setup({
       targetDate: Date.now() - 5000,

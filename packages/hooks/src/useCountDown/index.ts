@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import useLatest from '../useLatest';
 import { isNumber } from '../utils';
 
@@ -26,7 +26,7 @@ const calcLeft = (target?: TDate) => {
   }
   // https://stackoverflow.com/questions/4310953/invalid-date-in-safari
   const left = dayjs(target).valueOf() - Date.now();
-  return left < 0 ? 0 : left;
+  return Number.isNaN(left) || left < 0 ? 0 : left;
 };
 
 const parseMs = (milliseconds: number): FormattedRes => {
@@ -51,6 +51,7 @@ const useCountdown = (options: Options = {}) => {
   const [timeLeft, setTimeLeft] = useState(() => calcLeft(target));
 
   const onEndRef = useLatest(onEnd);
+  const endedTargetRef = useRef<TDate>(undefined);
 
   useEffect(() => {
     if (!target) {
@@ -60,13 +61,25 @@ const useCountdown = (options: Options = {}) => {
     }
 
     // 立即执行一次
-    setTimeLeft(calcLeft(target));
+    const initialLeft = calcLeft(target);
+    setTimeLeft(initialLeft);
+
+    if (initialLeft === 0) {
+      // The target is already reached, so complete now instead of waiting
+      // a whole interval for the first tick to notice.
+      if (endedTargetRef.current !== target) {
+        endedTargetRef.current = target;
+        onEndRef.current?.();
+      }
+      return;
+    }
 
     const timer = setInterval(() => {
       const targetLeft = calcLeft(target);
       setTimeLeft(targetLeft);
       if (targetLeft === 0) {
         clearInterval(timer);
+        endedTargetRef.current = target;
         onEndRef.current?.();
       }
     }, interval);
