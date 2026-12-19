@@ -15,7 +15,9 @@ const subscribe = (key: string, listener: Listener) => {
 
   return function unsubscribe() {
     const index = listeners[key].indexOf(listener);
-    listeners[key].splice(index, 1);
+    if (index >= 0) {
+      listeners[key].splice(index, 1);
+    }
   };
 };
 
