@@ -335,6 +335,27 @@ describe('useHistoryTravel', () => {
     expect(hook.result.current.value).toBe(100);
   });
 
+  test('should ignore a NaN step and truncate a fractional step', () => {
+    const hook = renderHook(() => useHistoryTravel(0));
+    act(() => hook.result.current.setValue(1));
+    act(() => hook.result.current.setValue(2));
+
+    act(() => hook.result.current.go(Number.NaN));
+    expect(hook.result.current.value).toBe(2);
+    expect(hook.result.current.backLength).toBe(2);
+    expect(hook.result.current.forwardLength).toBe(0);
+
+    act(() => hook.result.current.go(-1.5));
+    expect(hook.result.current.value).toBe(1);
+    expect(hook.result.current.backLength).toBe(1);
+    expect(hook.result.current.forwardLength).toBe(1);
+
+    act(() => hook.result.current.go(1.5));
+    expect(hook.result.current.value).toBe(2);
+    expect(hook.result.current.backLength).toBe(2);
+    expect(hook.result.current.forwardLength).toBe(0);
+  });
+
   test('should work with max length', async () => {
     const hook = renderHook(() => useHistoryTravel(0, 10));
     expect(hook.result.current.backLength).toBe(0);

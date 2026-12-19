@@ -99,8 +99,8 @@ export default function useHistoryTravel<T>(initialValue?: T, maxLength: number 
   };
 
   const go = (step: number) => {
-    const stepNum = isNumber(step) ? step : Number(step);
-    if (stepNum === 0) {
+    const stepNum = Math.trunc(isNumber(step) ? step : Number(step));
+    if (!stepNum) {
       return;
     }
     if (stepNum > 0) {
