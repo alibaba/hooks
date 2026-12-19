@@ -86,7 +86,8 @@ describe('useVirtualList', () => {
       // average height for easy calculation
       const averageHeight = (30 + 60) / 2;
 
-      expect(hook.result.current[0].length).toBe(Math.floor(300 / averageHeight));
+      // Items 20-25 fill 270px, so item 26 is partly visible in a 300px container.
+      expect(hook.result.current[0].length).toBe(7);
       expect(container.scrollTop).toBe(10 * 30 + 10 * 60);
       expect((hook.result.current[0][0] as { data: number }).data).toBe(20);
       expect((hook.result.current[0][0] as { index: number }).index).toBe(20);
