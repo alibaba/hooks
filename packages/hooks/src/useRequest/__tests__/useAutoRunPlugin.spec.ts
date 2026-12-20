@@ -215,6 +215,31 @@ describe('useAutoRunPlugin', () => {
     expect(hook.result.current.loading).toBe(false);
   });
 
+  test('does not refresh while ready is false during an in-flight request', async () => {
+    let resolveRequest: (value: string) => void = () => {};
+    const service = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveRequest = resolve;
+        }),
+    );
+
+    act(() => {
+      hook = setUp(service, { ready: true, refreshDeps: [1] });
+    });
+    expect(hook.result.current.loading).toBe(true);
+    expect(service).toHaveBeenCalledTimes(1);
+
+    hook.rerender({ ready: false, refreshDeps: [2] });
+    expect(service).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveRequest('done');
+    });
+    expect(hook.result.current.loading).toBe(false);
+    expect(hook.result.current.data).toBe('done');
+  });
+
   test('useAutoRunPlugin refreshDepsAction should work', async () => {
     let dep = 1;
     let count = 0;
