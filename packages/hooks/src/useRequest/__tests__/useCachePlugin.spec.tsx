@@ -1,8 +1,15 @@
 import { act, render, renderHook } from '@testing-library/react';
 import { useState } from 'react';
+import { renderToString } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { request } from '../../utils/testingHelpers';
 import useRequest, { clearCache } from '../index';
+import { subscribe } from '../src/utils/cacheSubscribe';
+
+vi.mock('../src/utils/cacheSubscribe', () => ({
+  subscribe: vi.fn(),
+  trigger: vi.fn(),
+}));
 
 describe('useCachePlugin', () => {
   vi.useFakeTimers();
@@ -39,6 +46,22 @@ describe('useCachePlugin', () => {
       vi.advanceTimersByTime(1000);
     });
     expect(hook2.result.current.loading).toBe(false);
+  });
+
+  test('does not subscribe to cache updates during SSR', () => {
+    const previousWindow = globalThis.window;
+    vi.mocked(subscribe).mockClear();
+    const SSRProbe = () => {
+      const { data } = useRequest(request, { cacheKey: 'ssr-cache-key' });
+      return <div>{data}</div>;
+    };
+    vi.stubGlobal('window', undefined);
+    try {
+      renderToString(<SSRProbe />);
+      expect(subscribe).not.toHaveBeenCalled();
+    } finally {
+      vi.stubGlobal('window', previousWindow);
+    }
   });
 
   test('useRequest staleTime should work', async () => {
