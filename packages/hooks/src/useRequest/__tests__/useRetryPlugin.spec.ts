@@ -91,4 +91,31 @@ describe('useRetryPlugin', () => {
     expect(errorCallback).toHaveBeenCalledTimes(2);
     hook2.unmount();
   });
+
+  test('clears a pending retry when retryCount is disabled', async () => {
+    const service = vi.fn(async () => {
+      throw new Error('failed');
+    });
+    const hook = renderHook(
+      ({ retryCount }) =>
+        useRequest(service, {
+          manual: true,
+          retryCount,
+          retryInterval: 100,
+          onError: () => {},
+        }),
+      { initialProps: { retryCount: 2 } },
+    );
+
+    await act(async () => {
+      await hook.result.current.runAsync().catch(() => {});
+    });
+    hook.rerender({ retryCount: 0 });
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(service).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
 });

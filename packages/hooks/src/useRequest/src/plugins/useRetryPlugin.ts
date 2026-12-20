@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Plugin } from '../types';
 
 const useRetryPlugin: Plugin<any, any[]> = (fetchInstance, { retryInterval, retryCount }) => {
@@ -6,6 +6,20 @@ const useRetryPlugin: Plugin<any, any[]> = (fetchInstance, { retryInterval, retr
   const countRef = useRef<number>(0);
 
   const triggerByRetry = useRef(false);
+
+  useEffect(() => {
+    if (!retryCount && timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+      countRef.current = 0;
+    }
+  }, [retryCount]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   if (!retryCount) {
     return {};
@@ -20,6 +34,7 @@ const useRetryPlugin: Plugin<any, any[]> = (fetchInstance, { retryInterval, retr
 
       if (timerRef.current) {
         clearTimeout(timerRef.current);
+        timerRef.current = undefined;
       }
     },
     onSuccess: () => {
@@ -42,6 +57,7 @@ const useRetryPlugin: Plugin<any, any[]> = (fetchInstance, { retryInterval, retr
       countRef.current = 0;
       if (timerRef.current) {
         clearTimeout(timerRef.current);
+        timerRef.current = undefined;
       }
     },
   };
