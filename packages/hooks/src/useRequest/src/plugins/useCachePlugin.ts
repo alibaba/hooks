@@ -17,6 +17,7 @@ const useCachePlugin: Plugin<any, any[]> = (
     getCache: customGetCache,
   },
 ) => {
+  const isServer = typeof window === 'undefined';
   const unSubscribeRef = useRef<() => void>(undefined);
 
   const currentPromiseRef = useRef<Promise<any>>(undefined);
@@ -52,10 +53,13 @@ const useCachePlugin: Plugin<any, any[]> = (
       }
     }
 
-    // subscribe same cachekey update, trigger update
-    unSubscribeRef.current = subscribe(cacheKey, (data) => {
-      fetchInstance.setState({ data });
-    });
+    // Effects do not run during SSR, so server-side subscriptions would never be
+    // removed and would retain the request instance for the lifetime of the process.
+    if (!isServer) {
+      unSubscribeRef.current = subscribe(cacheKey, (data) => {
+        fetchInstance.setState({ data });
+      });
+    }
   }, []);
 
   useUnmount(() => {
