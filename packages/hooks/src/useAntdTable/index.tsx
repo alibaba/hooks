@@ -189,17 +189,15 @@ const useAntdTable = <TData extends Data, TParams extends Params>(
     });
   };
 
+  const initialPagination = {
+    pageSize: options.defaultPageSize ?? 10,
+    current: options.defaultCurrent ?? 1,
+    ...defaultParams?.[0],
+  };
+
   const submit = (e?: any) => {
     e?.preventDefault?.();
-    _submit(
-      runSuccessRef.current
-        ? undefined
-        : {
-            pageSize: options.defaultPageSize || options.defaultParams?.[0]?.pageSize || 10,
-            current: 1,
-            ...(defaultParams?.[0] || {}),
-          },
-    );
+    _submit(runSuccessRef.current ? undefined : initialPagination);
   };
 
   const onTableChange = (pagination: any, filters: any, sorter: any, extra: any) => {
@@ -232,7 +230,7 @@ const useAntdTable = <TData extends Data, TParams extends Params>(
       allFormDataRef.current = defaultParams?.[1] || {};
       restoreForm();
       if (!manual) {
-        _submit(defaultParams?.[0]);
+        _submit(initialPagination);
       }
     }
   }, []);
@@ -257,7 +255,7 @@ const useAntdTable = <TData extends Data, TParams extends Params>(
       }
       allFormDataRef.current = defaultParams?.[1] || {};
       restoreForm();
-      _submit(defaultParams?.[0]);
+      _submit(initialPagination);
     }
   }, [ready]);
 
