@@ -71,6 +71,7 @@ export default class Fetch<TData, TParams extends any[]> {
 
     this.options.onBefore?.(params);
 
+    let res: TData;
     try {
       // replace service
       let { servicePromise } = this.runPluginHandler('onRequest', this.serviceRef.current, params);
@@ -79,30 +80,7 @@ export default class Fetch<TData, TParams extends any[]> {
         servicePromise = this.serviceRef.current(...params);
       }
 
-      const res = await servicePromise;
-
-      if (currentCount !== this.count) {
-        throw new CancelledError();
-      }
-
-      // const formattedResult = this.options.formatResultRef.current ? this.options.formatResultRef.current(res) : res;
-
-      this.setState({
-        data: res,
-        error: undefined,
-        loading: false,
-      });
-
-      this.options.onSuccess?.(res, params);
-      this.runPluginHandler('onSuccess', res, params);
-
-      this.options.onFinally?.(params, res, undefined);
-
-      if (currentCount === this.count) {
-        this.runPluginHandler('onFinally', params, res, undefined);
-      }
-
-      return res;
+      res = await servicePromise;
     } catch (error) {
       if (currentCount !== this.count) {
         throw isCancelledError(error) ? error : new CancelledError();
@@ -116,13 +94,39 @@ export default class Fetch<TData, TParams extends any[]> {
       this.options.onError?.(error as Error, params);
       this.runPluginHandler('onError', error, params);
 
-      this.options.onFinally?.(params, undefined, error as Error | undefined);
-
-      if (currentCount === this.count) {
-        this.runPluginHandler('onFinally', params, undefined, error);
-      }
+      this.finish(currentCount, params, undefined, error as Error | undefined);
 
       throw error;
+    }
+
+    if (currentCount !== this.count) {
+      throw new CancelledError();
+    }
+
+    this.setState({
+      data: res,
+      error: undefined,
+      loading: false,
+    });
+
+    // A callback error must not send a successful request through the retry plugin.
+    try {
+      this.options.onSuccess?.(res, params);
+      this.runPluginHandler('onSuccess', res, params);
+    } finally {
+      this.finish(currentCount, params, res);
+    }
+
+    return res;
+  }
+
+  private finish(currentCount: number, params: TParams, data?: TData, error?: Error) {
+    try {
+      this.options.onFinally?.(params, data, error);
+    } finally {
+      if (currentCount === this.count) {
+        this.runPluginHandler('onFinally', params, data, error);
+      }
     }
   }
 
@@ -133,7 +137,7 @@ export default class Fetch<TData, TParams extends any[]> {
         return;
       }
 
-      if (!this.options.onError) {
+      if (!this.options.onError || this.state.error !== error) {
         console.error(error);
       }
     });

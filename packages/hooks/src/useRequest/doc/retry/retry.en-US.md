@@ -34,3 +34,4 @@ You can type text in the input box below and click the Edit button to experience
 
 - `options.retryCount`, `options.retryInterval` support dynamic changes.
 - `cancel` can cancel the ongoing retry behavior.
+- After the service resolves, an exception in `onSuccess` or `onFinally` rejects `runAsync` without retrying the request.
