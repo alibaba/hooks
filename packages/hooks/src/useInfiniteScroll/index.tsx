@@ -142,12 +142,17 @@ const useInfiniteScroll = <TData extends Data>(
 
     const targetEl = el === document ? document.documentElement : el;
     const scrollElement = targetEl as Element;
+    // A hidden panel has no viewport to fill. ResizeObserver checks it again when shown.
+    const clientHeight = el === document ? getClientHeight(targetEl) : scrollElement.clientHeight;
+    if (el !== document && clientHeight === 0) {
+      return;
+    }
+
     // Read the actual element offset to preserve negative values on independently scrolling body elements.
     const scrollTop = isVerticalColumnReverse(scrollElement)
       ? -scrollElement.scrollTop
       : getScrollTop(targetEl);
     const scrollHeight = getScrollHeight(targetEl);
-    const clientHeight = getClientHeight(targetEl);
 
     if (isScrollToTop) {
       if (
