@@ -47,11 +47,13 @@ const useCountdown = (options: Options = {}) => {
   }, [leftTime]);
 
   const target = 'leftTime' in options ? memoLeftTime : targetDate;
+  const targetTime = target ? dayjs(target).valueOf() : undefined;
 
   const [timeLeft, setTimeLeft] = useState(() => calcLeft(target));
 
   const onEndRef = useLatest(onEnd);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A Date or dayjs target can be a new reference on every render, so compare it by time.
   useEffect(() => {
     if (!target) {
       // for stop
@@ -72,7 +74,7 @@ const useCountdown = (options: Options = {}) => {
     }, interval);
 
     return () => clearInterval(timer);
-  }, [target, interval]);
+  }, [targetTime, interval]);
 
   const formattedRes = useMemo(() => parseMs(timeLeft), [timeLeft]);
 
