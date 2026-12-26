@@ -15,19 +15,20 @@ export interface Options<T, U> {
 
 function useEventTarget<T, U = T>(options?: Options<T, U>) {
   const { initialValue, transformer } = options || {};
-  const [value, setValue] = useState(initialValue);
+  const [value, setValue] = useState(() => initialValue);
 
   const transformerRef = useLatest(transformer);
 
-  const reset = useCallback(() => setValue(initialValue), []);
+  const reset = useCallback(() => setValue(() => initialValue), []);
 
   const onChange = useCallback((e: EventTarget<U>) => {
     const _value = e.target.value;
     if (isFunction(transformerRef.current)) {
-      return setValue(transformerRef.current(_value));
+      const transformedValue = transformerRef.current(_value);
+      return setValue(() => transformedValue);
     }
     // no transformer => U and T should be the same
-    return setValue(_value as unknown as T);
+    return setValue(() => _value as unknown as T);
   }, []);
 
   return [
