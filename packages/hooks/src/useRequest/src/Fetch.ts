@@ -44,19 +44,19 @@ export default class Fetch<TData, TParams extends any[]> {
   }
 
   async runAsync(...params: TParams): Promise<TData> {
-    this.count += 1;
-    const currentCount = this.count;
-
     const {
       stopNow = false,
       returnNow = false,
       ...state
     } = this.runPluginHandler('onBefore', params);
 
-    // stop request
+    // A stopped call must not supersede an in-flight request.
     if (stopNow) {
       return Promise.resolve(state.data);
     }
+
+    this.count += 1;
+    const currentCount = this.count;
 
     this.setState({
       loading: true,
