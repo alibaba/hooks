@@ -1,7 +1,7 @@
-import { act, render, renderHook } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { request } from '../../utils/testingHelpers';
+import { act, render, renderHook } from '../../utils/tests';
 import useRequest, { clearCache } from '../index';
 
 describe('useCachePlugin', () => {
@@ -74,7 +74,8 @@ describe('useCachePlugin', () => {
 
   test('useRequest default staleTime should never treat cached data as fresh', async () => {
     const service = vi.fn(request);
-    const hook = setup(service, { cacheKey: 'testDefaultStaleTime', manual: true });
+    const cacheKey = 'testDefaultStaleTime';
+    const hook = setup(service, { cacheKey, manual: true });
 
     await act(async () => {
       hook.result.current.run(1);
@@ -88,6 +89,7 @@ describe('useCachePlugin', () => {
       hook.result.current.refresh();
     });
     expect(service).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.data).toBe('local');
     expect(hook.result.current.loading).toBe(true);
 
     await act(async () => {
@@ -95,11 +97,53 @@ describe('useCachePlugin', () => {
     });
     expect(hook.result.current.data).toBe('success');
     expect(hook.result.current.loading).toBe(false);
+    hook.unmount();
+    clearCache(cacheKey);
   });
 
-  test('useRequest staleTime should expire once it has elapsed', async () => {
+  test.each([
+    { staleTime: 0, elapsed: 0, loading: true },
+    { staleTime: 3000, elapsed: 3000, loading: false },
+    { staleTime: 3000, elapsed: 3001, loading: true },
+    { staleTime: -1, elapsed: 3001, loading: false },
+  ])(
+    'useRequest should respect staleTime $staleTime on remount after $elapsed ms',
+    async ({ staleTime, elapsed, loading }) => {
+      const cacheKey = `testRemount-${staleTime}-${elapsed}`;
+      const first = setup(request, { cacheKey, manual: true });
+      act(() => first.result.current.mutate('local'));
+      first.unmount();
+      vi.advanceTimersByTime(elapsed);
+
+      const service = vi.fn(request);
+      const hook = renderHook(() => {
+        const result = useRequest(service, { cacheKey, staleTime });
+        // The mount effect can change loading before renderHook returns.
+        const initial = useRef(result).current;
+        return { initial, data: result.data, loading: result.loading };
+      });
+      expect(hook.result.current.initial).toMatchObject({ data: 'local', loading });
+      expect(hook.result.current).toMatchObject({ data: 'local', loading });
+      if (loading) {
+        expect(service).toHaveBeenCalled();
+      } else {
+        expect(service).not.toHaveBeenCalled();
+      }
+
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(hook.result.current.data).toBe(loading ? 'success' : 'local');
+      expect(hook.result.current.loading).toBe(false);
+      hook.unmount();
+      clearCache(cacheKey);
+    },
+  );
+
+  test('useRequest should keep cached data fresh through a positive staleTime', async () => {
     const service = vi.fn(request);
-    const hook = setup(service, { cacheKey: 'testStaleTimeExpire', staleTime: 3000, manual: true });
+    const cacheKey = 'testStaleTimeExpire';
+    const hook = setup(service, { cacheKey, staleTime: 3000, manual: true });
 
     await act(async () => {
       hook.result.current.run(1);
@@ -108,16 +152,26 @@ describe('useCachePlugin', () => {
     expect(service).toHaveBeenCalledTimes(1);
 
     act(() => {
-      vi.advanceTimersByTime(2999);
+      vi.advanceTimersByTime(3000);
       hook.result.current.refresh();
     });
     expect(service).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.loading).toBe(false);
 
     act(() => {
       vi.advanceTimersByTime(1);
       hook.result.current.refresh();
     });
     expect(service).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.loading).toBe(true);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(hook.result.current.data).toBe('success');
+    expect(hook.result.current.loading).toBe(false);
+    hook.unmount();
+    clearCache(cacheKey);
   });
 
   test('useRequest cacheTime should work', async () => {
