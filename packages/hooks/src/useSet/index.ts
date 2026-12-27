@@ -1,9 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import useMemoizedFn from '../useMemoizedFn';
+import createCollectionInitializer from '../utils/createCollectionInitializer';
+
+const snapshots = new WeakMap<Iterator<unknown>, Iterable<unknown>>();
 
 function useSet<K>(initialValue?: Iterable<K>) {
-  const initialSet = useMemo(() => new Set(initialValue), [initialValue]);
-  const getInitValue = () => new Set(initialSet);
+  const getInitValue = createCollectionInitializer(
+    initialValue,
+    (values) => new Set(values),
+    snapshots,
+  );
   const [set, setSet] = useState<Set<K>>(getInitValue);
 
   const updateSet = (updater: (set: Set<K>) => Set<K>) => {

@@ -5,16 +5,58 @@ import useMap from '../index';
 const setup = (initialMap?: Iterable<[any, any]>) => renderHook(() => useMap(initialMap));
 
 describe('useMap', () => {
-  test('resets to the original entries from an iterator', () => {
-    const entries = [
-      [1, 'one'],
-      [2, 'two'],
-    ] as const;
-    const initial = entries.values();
-    const { result } = renderHook(() => useMap(initial));
-    act(() => result.current[1].remove(1));
-    act(() => result.current[1].reset());
-    expect([...result.current[0]]).toEqual(entries);
+  test.each([false, true])(
+    'restores iterator entries across renders and resets (StrictMode: %s)',
+    (reactStrictMode) => {
+      const value = { id: 1 };
+      const entries = [
+        [1, value],
+        [2, { id: 2 }],
+      ] as const;
+      const initial = entries.values();
+      const { result, rerender, unmount } = renderHook((input: typeof initial) => useMap(input), {
+        initialProps: initial,
+        reactStrictMode,
+      });
+      const [first, { reset, remove }] = result.current;
+      expect([...first]).toEqual(entries);
+      act(() => remove(1));
+      rerender(initial);
+      expect(result.current[0].has(1)).toBe(false);
+      act(reset);
+      const restored = result.current[0];
+      expect(restored).not.toBe(first);
+      expect([...restored]).toEqual(entries);
+      act(reset);
+      expect(result.current[0]).not.toBe(restored);
+      expect(result.current[0].get(1)).toBe(value);
+
+      const replacement = entries.slice(1).values();
+      rerender(replacement);
+      // Advancing the supplied iterator must not change the captured defaults.
+      replacement.next();
+      expect(result.current[0].size).toBe(2);
+      act(reset);
+      expect([...result.current[0]]).toEqual(entries.slice(1));
+      rerender(initial);
+      act(reset);
+      expect([...result.current[0]]).toEqual(entries);
+      unmount();
+
+      const remount = renderHook(() => useMap(initial), { reactStrictMode });
+      expect([...remount.result.current[0]]).toEqual(entries);
+      remount.unmount();
+    },
+  );
+
+  test('reads the current entries of a reusable map on reset', () => {
+    const initial = new Map([[1, 'one']]);
+    const { result, unmount } = renderHook(() => useMap(initial), { reactStrictMode: true });
+    initial.set(2, 'two');
+    act(result.current[1].reset);
+    expect(result.current[0]).toEqual(initial);
+    expect(result.current[0]).not.toBe(initial);
+    unmount();
   });
 
   test('should init map and utils', () => {
@@ -52,7 +94,7 @@ describe('useMap', () => {
     ]);
     const [, utils] = result.current;
 
-    let value;
+    let value: unknown;
     act(() => {
       value = utils.get('a');
     });
@@ -70,7 +112,7 @@ describe('useMap', () => {
       result.current[1].set('a', 99);
     });
 
-    let value;
+    let value: unknown;
     act(() => {
       value = result.current[1].get('a');
     });
@@ -85,7 +127,7 @@ describe('useMap', () => {
     ]);
     const [, utils] = result.current;
 
-    let value;
+    let value: unknown;
     act(() => {
       value = utils.get('nonExisting');
     });
@@ -148,7 +190,7 @@ describe('useMap', () => {
     ]);
 
     act(() => {
-      // @ts-ignore
+      // @ts-expect-error Exercise a missing argument from JavaScript.
       utils.setAll();
     });
     expect([...result.current[0]]).toEqual([]);

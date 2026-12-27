@@ -5,13 +5,70 @@ import useSet from '../index';
 const setUp = <K>(initialSet?: Iterable<K>) => renderHook(() => useSet(initialSet));
 
 describe('useSet', () => {
-  test('resets to the original entries from an iterator', () => {
-    const entries = [1, 2];
-    const initial = entries.values();
-    const { result } = renderHook(() => useSet(initial));
-    act(() => result.current[1].remove(1));
-    act(() => result.current[1].reset());
-    expect([...result.current[0]]).toEqual(entries);
+  test.each([false, true])(
+    'restores iterator values across renders and resets (StrictMode: %s)',
+    (reactStrictMode) => {
+      const entries = [{ id: 1 }, { id: 2 }];
+      const initial = entries.values();
+      const { result, rerender, unmount } = renderHook((input: typeof initial) => useSet(input), {
+        initialProps: initial,
+        reactStrictMode,
+      });
+      const [first, { reset, remove }] = result.current;
+      expect([...first]).toEqual(entries);
+      act(() => remove(entries[0]));
+      rerender(initial);
+      expect(result.current[0].has(entries[0])).toBe(false);
+      act(reset);
+      const restored = result.current[0];
+      expect(restored).not.toBe(first);
+      expect([...restored]).toEqual(entries);
+      act(reset);
+      expect(result.current[0]).not.toBe(restored);
+      expect(result.current[0].has(entries[0])).toBe(true);
+
+      const replacement = entries.slice(1).values();
+      rerender(replacement);
+      replacement.next();
+      expect(result.current[0].size).toBe(2);
+      act(reset);
+      expect([...result.current[0]]).toEqual(entries.slice(1));
+      rerender(initial);
+      act(reset);
+      expect([...result.current[0]]).toEqual(entries);
+      unmount();
+
+      const remount = renderHook(() => useSet(initial), { reactStrictMode });
+      expect([...remount.result.current[0]]).toEqual(entries);
+      remount.unmount();
+    },
+  );
+
+  test('reads the current values of a reusable array on reset', () => {
+    const initial = [1];
+    const { result, unmount } = renderHook(() => useSet(initial), { reactStrictMode: true });
+    initial.push(2);
+    act(result.current[1].reset);
+    expect([...result.current[0]]).toEqual(initial);
+    unmount();
+  });
+
+  test('distinguishes iterables that return the same iterator from reusable ones', () => {
+    const values = [1, 2];
+    const iterator = values.values();
+    const once = { [Symbol.iterator]: () => iterator };
+    const reusable = { [Symbol.iterator]: () => values.values() };
+    const { result, unmount } = renderHook(() => [useSet(once), useSet(reusable)], {
+      reactStrictMode: true,
+    });
+    values.push(3);
+    act(() => {
+      result.current[0][1].reset();
+      result.current[1][1].reset();
+    });
+    expect([...result.current[0][0]]).toEqual([1, 2]);
+    expect([...result.current[1][0]]).toEqual([1, 2, 3]);
+    unmount();
   });
 
   test('should init set and utils', () => {
