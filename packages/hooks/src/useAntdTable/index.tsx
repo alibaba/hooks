@@ -137,10 +137,11 @@ const useAntdTable = <TData extends Data, TParams extends Params>(
   };
 
   const _submit = (initPagination?: TParams[0]) => {
+    // A reset can change the form even when ready blocks the next request.
+    const generation = ++submissionGeneration.current;
     if (!ready) {
       return;
     }
-    const generation = submissionGeneration.current;
     const isStale = () => unmountedRef.current || submissionGeneration.current !== generation;
     setTimeout(() => {
       if (isStale()) {
