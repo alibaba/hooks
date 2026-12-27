@@ -43,7 +43,12 @@ export default class Fetch<TData, TParams extends any[]> {
     return Object.assign({}, ...r);
   }
 
-  async runAsync(...params: TParams): Promise<TData> {
+  runAsync(...params: TParams): Promise<TData> {
+    return this.execute(params);
+  }
+
+  // Both entry points must go through the same debounce/throttle queue.
+  async execute(params: TParams, onErrorHandled?: () => void): Promise<TData> {
     const {
       stopNow = false,
       returnNow = false,
@@ -71,6 +76,7 @@ export default class Fetch<TData, TParams extends any[]> {
 
     this.options.onBefore?.(params);
 
+    let res: TData;
     try {
       // replace service
       let { servicePromise } = this.runPluginHandler('onRequest', this.serviceRef.current, params);
@@ -79,30 +85,7 @@ export default class Fetch<TData, TParams extends any[]> {
         servicePromise = this.serviceRef.current(...params);
       }
 
-      const res = await servicePromise;
-
-      if (currentCount !== this.count) {
-        throw new CancelledError();
-      }
-
-      // const formattedResult = this.options.formatResultRef.current ? this.options.formatResultRef.current(res) : res;
-
-      this.setState({
-        data: res,
-        error: undefined,
-        loading: false,
-      });
-
-      this.options.onSuccess?.(res, params);
-      this.runPluginHandler('onSuccess', res, params);
-
-      this.options.onFinally?.(params, res, undefined);
-
-      if (currentCount === this.count) {
-        this.runPluginHandler('onFinally', params, res, undefined);
-      }
-
-      return res;
+      res = await servicePromise;
     } catch (error) {
       if (currentCount !== this.count) {
         throw isCancelledError(error) ? error : new CancelledError();
@@ -113,27 +96,67 @@ export default class Fetch<TData, TParams extends any[]> {
         loading: false,
       });
 
-      this.options.onError?.(error as Error, params);
-      this.runPluginHandler('onError', error, params);
-
-      this.options.onFinally?.(params, undefined, error as Error | undefined);
-
-      if (currentCount === this.count) {
-        this.runPluginHandler('onFinally', params, undefined, error);
+      const { onError } = this.options;
+      try {
+        try {
+          onError?.(error as Error, params);
+        } finally {
+          // onError may have started a new request or cancelled this one.
+          if (currentCount === this.count) {
+            this.runPluginHandler('onError', error, params);
+          }
+        }
+      } finally {
+        this.finish(currentCount, params, undefined, error as Error | undefined);
       }
 
+      if (onError) {
+        onErrorHandled?.();
+      }
       throw error;
+    }
+
+    if (currentCount !== this.count) {
+      throw new CancelledError();
+    }
+
+    this.setState({
+      data: res,
+      error: undefined,
+      loading: false,
+    });
+
+    // A callback error must not send a successful request through the retry plugin.
+    try {
+      try {
+        this.options.onSuccess?.(res, params);
+      } finally {
+        this.runPluginHandler('onSuccess', res, params);
+      }
+    } finally {
+      this.finish(currentCount, params, res);
+    }
+
+    return res;
+  }
+
+  private finish(currentCount: number, params: TParams, data?: TData, error?: Error) {
+    try {
+      this.options.onFinally?.(params, data, error);
+    } finally {
+      if (currentCount === this.count) {
+        this.runPluginHandler('onFinally', params, data, error);
+      }
     }
   }
 
   run(...params: TParams) {
-    this.runAsync(...params).catch((error) => {
-      // cancellation is not a failure: `run` never reports it
-      if (isCancelledError(error)) {
-        return;
-      }
-
-      if (!this.options.onError) {
+    // A newer request can change state.error before this rejection is observed.
+    let handled = false;
+    this.execute(params, () => {
+      handled = true;
+    }).catch((error) => {
+      if (!handled && !isCancelledError(error)) {
         console.error(error);
       }
     });

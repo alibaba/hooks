@@ -11,18 +11,16 @@ const useThrottlePlugin: Plugin<any, any[]> = (
   const throttledRef = useRef<DebouncedFunc<any>>(undefined);
   const pendingRejectRef = useRef<(reason?: unknown) => void>(undefined);
 
-  const options: ThrottleSettings = {};
-
-  if (throttleLeading !== undefined) {
-    options.leading = throttleLeading;
-  }
-  if (throttleTrailing !== undefined) {
-    options.trailing = throttleTrailing;
-  }
-
   useEffect(() => {
     if (throttleWait) {
-      const _originRunAsync = fetchInstance.runAsync.bind(fetchInstance);
+      const _originExecute = fetchInstance.execute.bind(fetchInstance);
+      const options: ThrottleSettings = {};
+      if (throttleLeading !== undefined) {
+        options.leading = throttleLeading;
+      }
+      if (throttleTrailing !== undefined) {
+        options.trailing = throttleTrailing;
+      }
 
       throttledRef.current = throttle(
         (callback) => {
@@ -34,7 +32,7 @@ const useThrottlePlugin: Plugin<any, any[]> = (
 
       // throttle runAsync should be promise
       // https://github.com/lodash/lodash/issues/4400#issuecomment-834800398
-      fetchInstance.runAsync = (...args) => {
+      fetchInstance.execute = (...args) => {
         cancelPendingPromise(pendingRejectRef);
 
         return new Promise((resolve, reject) => {
@@ -43,7 +41,7 @@ const useThrottlePlugin: Plugin<any, any[]> = (
           throttledRef.current?.(() => {
             callbackInvoked = true;
             pendingRejectRef.current = undefined;
-            _originRunAsync(...args)
+            _originExecute(...args)
               .then(resolve)
               .catch(reject);
           });
@@ -55,12 +53,12 @@ const useThrottlePlugin: Plugin<any, any[]> = (
       };
 
       return () => {
-        fetchInstance.runAsync = _originRunAsync;
+        fetchInstance.execute = _originExecute;
         throttledRef.current?.cancel();
         cancelPendingPromise(pendingRejectRef);
       };
     }
-  }, [throttleWait, throttleLeading, throttleTrailing]);
+  }, [throttleWait, throttleLeading, throttleTrailing, fetchInstance]);
 
   if (!throttleWait) {
     return {};
