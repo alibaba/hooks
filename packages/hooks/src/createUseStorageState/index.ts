@@ -65,25 +65,25 @@ export const createUseStorageState = (getStorage: () => Storage | undefined) => 
       return getStoredValue();
     });
 
-    useMount(() => {
-      if (!getInitialValueInEffect) {
-        return;
-      }
-
-      setState(getStoredValue());
-    });
-
     const stateRef = useRef<T>(state);
     stateRef.current = state;
 
-    useUpdateEffect(() => {
+    const syncFromStorage = () => {
       const nextState = getStoredValue();
       if (Object.is(nextState, stateRef.current)) {
         return; // 新旧状态相同，不更新 state，避免 setState 带来不必要的 re-render
       }
       stateRef.current = nextState;
       setState(nextState);
-    }, [key]);
+    };
+
+    useMount(() => {
+      if (getInitialValueInEffect) {
+        syncFromStorage();
+      }
+    });
+
+    useUpdateEffect(syncFromStorage, [key]);
 
     const updateState = (value: SetState<T>) => {
       const previousState = stateRef.current;
@@ -133,14 +133,7 @@ export const createUseStorageState = (getStorage: () => Storage | undefined) => 
         return;
       }
 
-      const nextState = getStoredValue();
-
-      if (Object.is(nextState, stateRef.current)) {
-        return; // 新旧状态相同，不更新 state，避免 setState 带来不必要的 re-render
-      }
-
-      stateRef.current = nextState;
-      setState(nextState);
+      syncFromStorage();
     };
 
     const syncStateFromCustomEvent = (event: CustomEvent<StorageEvent>) => {
