@@ -1,5 +1,5 @@
-import { act, renderHook } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
+import { act, renderHook } from '../../utils/tests';
 import useRequest, { CancelledError } from '../index';
 import { getCachePromise } from '../src/utils/cachePromise';
 
@@ -63,4 +63,30 @@ describe('useRequest overlapping cached promises', () => {
       hook.unmount();
     },
   );
+
+  test('lets another hook retry the same key from onError', async () => {
+    const error = new Error('request failed');
+    const service = vi.fn(async () => 'recovered').mockRejectedValueOnce(error);
+    const options = { manual: true, cacheKey: 'retry-from-onError', cacheTime: 0 };
+    const retry = renderHook(() => useRequest(service, options));
+    let retried: Promise<string> | undefined;
+    const first = renderHook(() =>
+      useRequest(service, {
+        ...options,
+        onError: () => {
+          retried = retry.result.current.runAsync();
+        },
+      }),
+    );
+
+    await act(async () => {
+      await expect(first.result.current.runAsync()).rejects.toBe(error);
+      await expect(retried).resolves.toBe('recovered');
+    });
+
+    expect(service).toHaveBeenCalledTimes(2);
+    expect(getCachePromise(options.cacheKey)).toBeUndefined();
+    first.unmount();
+    retry.unmount();
+  });
 });
