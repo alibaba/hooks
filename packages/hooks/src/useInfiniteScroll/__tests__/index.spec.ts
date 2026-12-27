@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { sleep } from '../../utils/testingHelpers';
+import { renderHook as renderHookWithMode } from '../../utils/tests';
 import useInfiniteScroll from '..';
 import type { Data, InfiniteScrollOptions, Service } from '../types';
 
@@ -289,6 +290,72 @@ describe('useInfiniteScroll', () => {
     expect(result.current.data).toMatchObject({ list: [1, 2, 3], nextId: 3 });
   });
 
+  test.each(['bottom', 'top'] as const)(
+    'retains edits while loading a page at the %s',
+    async (direction) => {
+      interface Page {
+        list: string[];
+        cursor: number;
+      }
+      const service = vi
+        .fn<Service<Page>>()
+        .mockResolvedValueOnce({ list: ['A', 'B'], cursor: 1 })
+        .mockImplementationOnce(async () => {
+          await sleep(1000);
+          return { list: ['C'], cursor: 2 };
+        });
+      const { result } = renderHookWithMode(() =>
+        useInfiniteScroll(service, { manual: true, direction }),
+      );
+      await act(async () => {
+        await result.current.reloadAsync();
+      });
+      act(() => result.current.loadMore());
+      expect(service).toHaveBeenLastCalledWith({ list: ['A', 'B'], cursor: 1 });
+      act(() => result.current.mutate({ list: ['edited B', 'local'], cursor: 1 }));
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(result.current.data).toEqual({
+        list: direction === 'top' ? ['C', 'edited B', 'local'] : ['edited B', 'local', 'C'],
+        cursor: 2,
+      });
+    },
+  );
+
+  test.each(['bottom', 'top'] as const)(
+    'does not restore cleared rows when a page arrives at the %s',
+    async (direction) => {
+      const root = document.documentElement;
+      const originalScrollTo = root.scrollTo;
+      root.scrollTo = vi.fn();
+      const { result, unmount } = renderHookWithMode(() =>
+        useInfiniteScroll(async () => ({ list: ['new'] }), {
+          manual: true,
+          direction,
+          target: document,
+          isNoMore: (data) => data?.list.includes('new') ?? false,
+        }),
+      );
+      try {
+        act(() => result.current.mutate({ list: ['old'] }));
+        await act(async () => {
+          const pending = result.current.loadMoreAsync();
+          result.current.mutate(undefined);
+          await pending;
+        });
+        expect(result.current.data).toEqual({ list: ['new'] });
+        act(() => {
+          vi.runOnlyPendingTimers();
+        });
+        expect(root.scrollTo).toHaveBeenCalledTimes(direction === 'top' ? 1 : 0);
+      } finally {
+        unmount();
+        root.scrollTo = originalScrollTo;
+      }
+    },
+  );
+
   test('mutate should be work', async () => {
     const { result } = setup(mockRequest);
     const { mutate } = result.current;
@@ -569,16 +636,13 @@ describe('useInfiniteScroll', () => {
     expect(result.current.loading).toBeFalsy();
   });
 
-  test('list can be null or undefined', async () => {
-    // @ts-ignore
-    const { result } = setup(async () => {
+  test.each([null, undefined])('treats a %s list as an empty page', async (list) => {
+    // @ts-expect-error Exercise a malformed response from the service.
+    const service: Service<{ list: number[]; nextId: number }> = async (previous) => {
       await sleep(1000);
-      count++;
-      return {
-        list: Math.random() < 0.5 ? null : undefined,
-        nextId: count,
-      };
-    });
+      return { list, nextId: (previous?.nextId ?? 0) + 1 };
+    };
+    const { result } = renderHookWithMode(() => useInfiniteScroll(service));
 
     expect(result.current.loading).toBeTruthy();
 
@@ -588,10 +652,16 @@ describe('useInfiniteScroll', () => {
     });
 
     expect(result.current.loading).toBeFalsy();
+    expect(result.current.data).toEqual({ list: [], nextId: 1 });
 
     act(() => {
       loadMore();
     });
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(result.current.data).toEqual({ list: [], nextId: 2 });
+    expect(result.current.error).toBeUndefined();
   });
 
   test('error result', async () => {
