@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import useCreation from '../../../useCreation';
-import useUnmount from '../../../useUnmount';
+import useIsomorphicLayoutEffect from '../../../useIsomorphicLayoutEffect';
 import type { Plugin } from '../types';
 import { setCache, getCache } from '../utils/cache';
 import type { CachedData } from '../utils/cache';
@@ -17,7 +17,7 @@ const useCachePlugin: Plugin<any, any[]> = (
     getCache: customGetCache,
   },
 ) => {
-  const unSubscribeRef = useRef<() => void>(undefined);
+  const isPublishingRef = useRef(false);
 
   const currentPromiseRef = useRef<Promise<any>>(undefined);
 
@@ -27,14 +27,22 @@ const useCachePlugin: Plugin<any, any[]> = (
     } else {
       setCache(key, cacheTime, cachedData);
     }
-    trigger(key, cachedData.data);
+
+    // Skip our own synchronous notification without replacing the subscription.
+    isPublishingRef.current = true;
+    try {
+      trigger(key, cachedData.data);
+    } finally {
+      isPublishingRef.current = false;
+    }
   };
 
   const _getCache = (key: string, params: any[] = []) => {
-    if (customGetCache) {
-      return customGetCache(params);
+    const hasOwn = Object.prototype.hasOwnProperty;
+    const cacheData = customGetCache ? customGetCache(params) : getCache(key);
+    if (cacheData && hasOwn.call(cacheData, 'data')) {
+      return cacheData;
     }
-    return getCache(key);
   };
 
   useCreation(() => {
@@ -44,23 +52,31 @@ const useCachePlugin: Plugin<any, any[]> = (
 
     // get data from cache when init
     const cacheData = _getCache(cacheKey);
-    if (cacheData && Object.hasOwnProperty.call(cacheData, 'data')) {
+    if (cacheData) {
       fetchInstance.state.data = cacheData.data;
       fetchInstance.state.params = cacheData.params;
       if (staleTime === -1 || Date.now() - cacheData.time <= staleTime) {
         fetchInstance.state.loading = false;
       }
     }
-
-    // subscribe same cachekey update, trigger update
-    unSubscribeRef.current = subscribe(cacheKey, (data) => {
-      fetchInstance.setState({ data });
-    });
   }, []);
 
-  useUnmount(() => {
-    unSubscribeRef.current?.();
-  });
+  useIsomorphicLayoutEffect(() => {
+    if (!cacheKey) {
+      return;
+    }
+    // A sibling may have updated the cache between render and commit.
+    const cacheData = _getCache(cacheKey);
+    if (cacheData && !Object.is(cacheData.data, fetchInstance.state.data)) {
+      fetchInstance.setState({ data: cacheData.data });
+    }
+
+    return subscribe(cacheKey, (data) => {
+      if (!isPublishingRef.current) {
+        fetchInstance.setState({ data });
+      }
+    });
+  }, [cacheKey, fetchInstance]);
 
   if (!cacheKey) {
     return {};
@@ -70,7 +86,7 @@ const useCachePlugin: Plugin<any, any[]> = (
     onBefore: (params) => {
       const cacheData = _getCache(cacheKey, params);
 
-      if (!cacheData || !Object.hasOwnProperty.call(cacheData, 'data')) {
+      if (!cacheData) {
         return {};
       }
 
@@ -104,34 +120,18 @@ const useCachePlugin: Plugin<any, any[]> = (
       return { servicePromise };
     },
     onSuccess: (data, params) => {
-      if (cacheKey) {
-        // cancel subscribe, avoid trgger self
-        unSubscribeRef.current?.();
-        _setCache(cacheKey, {
-          data,
-          params,
-          time: Date.now(),
-        });
-        // resubscribe
-        unSubscribeRef.current = subscribe(cacheKey, (d) => {
-          fetchInstance.setState({ data: d });
-        });
-      }
+      _setCache(cacheKey, {
+        data,
+        params,
+        time: Date.now(),
+      });
     },
     onMutate: (data) => {
-      if (cacheKey) {
-        // cancel subscribe, avoid trigger self
-        unSubscribeRef.current?.();
-        _setCache(cacheKey, {
-          data,
-          params: fetchInstance.state.params,
-          time: Date.now(),
-        });
-        // resubscribe
-        unSubscribeRef.current = subscribe(cacheKey, (d) => {
-          fetchInstance.setState({ data: d });
-        });
-      }
+      _setCache(cacheKey, {
+        data,
+        params: fetchInstance.state.params,
+        time: Date.now(),
+      });
     },
   };
 };
