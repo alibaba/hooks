@@ -70,6 +70,7 @@ function useResponsive() {
     // https://github.com/alibaba/hooks/issues/1910
     if (!listening) {
       window.addEventListener('resize', handleResize);
+      listening = true;
     }
 
     const subscriber = () => {
@@ -77,6 +78,8 @@ function useResponsive() {
     };
 
     subscribers.add(subscriber);
+    // The configuration may have changed between render and subscription.
+    subscriber();
     return () => {
       subscribers.delete(subscriber);
       if (subscribers.size === 0) {
