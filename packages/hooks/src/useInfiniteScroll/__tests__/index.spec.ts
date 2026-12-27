@@ -938,6 +938,44 @@ describe('useInfiniteScroll', () => {
       }
     });
 
+    test('waits for a hidden list to become visible before filling the container', async () => {
+      const target = document.createElement('div');
+      const viewport = vi
+        .spyOn(document.documentElement, 'clientHeight', 'get')
+        .mockReturnValue(800);
+      let height = 0;
+      Object.defineProperties(target, {
+        clientHeight: { get: () => height },
+        scrollHeight: { get: () => height },
+      });
+      const service = pagedService();
+      const { result, unmount } = setup(service, { target });
+
+      try {
+        await act(async () => {
+          vi.advanceTimersByTime(1000);
+        });
+        expect(result.current.data?.list).toEqual([1]);
+        expect(service).toHaveBeenCalledTimes(1);
+
+        height = 300;
+        act(() => resizeCallback?.());
+        expect(service).toHaveBeenCalledTimes(2);
+        expect(service).toHaveBeenLastCalledWith({ list: [1] });
+
+        height = 0;
+        act(() => resizeCallback?.());
+        await act(async () => {
+          vi.advanceTimersByTime(1000);
+        });
+        expect(result.current.data?.list).toEqual([1, 2]);
+        expect(service).toHaveBeenCalledTimes(2);
+      } finally {
+        unmount();
+        viewport.mockRestore();
+      }
+    });
+
     test('should load more when the target becomes larger and the content no longer fills it', async () => {
       // content fills the container: 400 - 0 > 100 + 100
       const scrollHeightSpy = vi.spyOn(targetEl, 'scrollHeight', 'get').mockReturnValue(400);
