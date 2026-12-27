@@ -1,5 +1,5 @@
 import { act, fireEvent, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { assert, beforeEach, describe, expect, test, vi } from 'vitest';
 import useExternal, { type Options } from '../index';
 
 const setup = (path: string, options?: Options) => renderHook(() => useExternal(path, options));
@@ -122,38 +122,109 @@ describe('useExternal', () => {
     expect(hook2.result.current).toBe('ready');
   });
 
-  test.each(['css', 'js'] as const)(
-    'keeps a page-owned %s element after its consumers unmount',
-    (type) => {
-      const path = '/shell.' + type;
-      const element =
-        type === 'css' ? document.createElement('link') : document.createElement('script');
-      if (element instanceof HTMLLinkElement) {
-        element.rel = 'stylesheet';
-        element.href = path;
-      } else {
-        element.src = path;
-      }
-      document.head.appendChild(element);
-      const first = setup(path);
-      const second = setup(path);
-      expect(first.result.current).toBe('ready');
+  describe.each([false, true])('resource ownership (StrictMode: %s)', (reactStrictMode) => {
+    test.each(['css', 'js'] as const)(
+      'preserves a page-owned %s across path changes and unmounts',
+      (type) => {
+        const path = `/shell.${type}`;
+        const element =
+          type === 'css' ? document.createElement('link') : document.createElement('script');
+        if (element instanceof HTMLLinkElement) {
+          element.rel = 'stylesheet';
+          element.href = path;
+        } else {
+          element.src = path;
+        }
+        document.head.appendChild(element);
+        const mount = () =>
+          renderHook((url) => useExternal(url), { initialProps: path, reactStrictMode });
+        const first = mount();
+        const second = mount();
+        expect(first.result.current).toBe('ready');
+        expect(second.result.current).toBe('ready');
+
+        first.rerender(`/dialog.${type}`);
+        fireEvent.error(element);
+        expect(first.result.current).toBe('loading');
+        expect(second.result.current).toBe('error');
+        fireEvent.load(element);
+        expect(second.result.current).toBe('ready');
+        first.rerender(path);
+        expect(first.result.current).toBe('ready');
+        expect(document.querySelectorAll(element.tagName)).toHaveLength(1);
+        first.unmount();
+        expect(element.isConnected).toBe(true);
+        second.unmount();
+        expect(element.isConnected).toBe(true);
+        expect(document.head.children).toHaveLength(1);
+
+        const third = mount();
+        expect(third.result.current).toBe('ready');
+        expect(document.querySelector(element.tagName)).toBe(element);
+        third.unmount();
+        expect(element.isConnected).toBe(true);
+      },
+    );
+
+    test('keeps inline options and cleanup scoped to the path that acquired the resource', () => {
+      const { rerender, unmount } = renderHook(
+        (path) => useExternal(path, { js: { async: true }, keepWhenUnused: path === '/keep.js' }),
+        { initialProps: '/remove.js', reactStrictMode },
+      );
+      const first = document.querySelector('script');
+      assert.isNotNull(first);
+      rerender('/remove.js');
+      expect(document.querySelector('script')).toBe(first);
+      rerender('/keep.js');
+      expect(first.isConnected).toBe(false);
+      const kept = document.querySelector('script');
+      assert.isNotNull(kept);
+      unmount();
+      expect(kept.isConnected).toBe(true);
+    });
+
+    test('removes a hook-created stylesheet only after its last consumer unmounts', () => {
+      const mount = () => renderHook(() => useExternal('/dialog.css'), { reactStrictMode });
+      const first = mount();
+      const second = mount();
+      const element = document.querySelector('link');
+      assert.isNotNull(element);
       first.unmount();
       expect(element.isConnected).toBe(true);
       second.unmount();
-      expect(element.isConnected).toBe(true);
-      expect(document.head.children).toHaveLength(1);
-    },
-  );
+      expect(element.isConnected).toBe(false);
+    });
 
-  test('removes a hook-created stylesheet only after its last consumer unmounts', () => {
-    const first = setup('/dialog.css');
-    const second = setup('/dialog.css');
-    const element = document.querySelector('link')!;
-    first.unmount();
-    expect(element.isConnected).toBe(true);
-    second.unmount();
-    expect(element.isConnected).toBe(false);
+    test.each(['css', 'js'] as const)(
+      'shares a managed %s until the last release and retries a failed load on remount',
+      (type) => {
+        const path = `/dialog.${type}`;
+        const tag = type === 'css' ? 'link' : 'script';
+        const mount = () => renderHook(() => useExternal(path), { reactStrictMode });
+        const first = mount();
+        const second = mount();
+        const element = document.querySelector(tag);
+        assert.isNotNull(element);
+        expect(document.querySelectorAll(tag)).toHaveLength(1);
+        fireEvent.error(element);
+        expect(first.result.current).toBe('error');
+        expect(second.result.current).toBe('error');
+        first.unmount();
+        expect(element.isConnected).toBe(true);
+        second.unmount();
+        expect(element.isConnected).toBe(false);
+
+        const retry = mount();
+        const replacement = document.querySelector(tag);
+        assert.isNotNull(replacement);
+        expect(replacement).not.toBe(element);
+        expect(retry.result.current).toBe('loading');
+        fireEvent.load(replacement);
+        expect(retry.result.current).toBe('ready');
+        retry.unmount();
+        expect(replacement.isConnected).toBe(false);
+      },
+    );
   });
 
   test('should remove when not use', () => {

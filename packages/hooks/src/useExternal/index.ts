@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import useLatest from '../useLatest';
 
 type JsOptions = {
   type: 'js';
@@ -105,18 +106,21 @@ const loadCss: LoadExternal = (path, props = {}) => {
 
 const useExternal = (path?: string, options?: Options) => {
   const [status, setStatus] = useState<Status>(path ? 'loading' : 'unset');
+  const optionsRef = useLatest(options);
 
   useEffect(() => {
     if (!path) {
       setStatus('unset');
       return;
     }
+    // Capture this path's options for cleanup without reloading on every inline object.
+    const config = optionsRef.current;
     const pathname = path.replace(/[?#].*$/, '');
     let result: LoadResult;
-    if (options?.type === 'css' || (!options?.type && /(^css!|\.css$)/.test(pathname))) {
-      result = loadCss(path, options?.css);
-    } else if (options?.type === 'js' || (!options?.type && /(^js!|\.js$)/.test(pathname))) {
-      result = loadScript(path, options?.js);
+    if (config?.type === 'css' || (!config?.type && /(^css!|\.css$)/.test(pathname))) {
+      result = loadCss(path, config?.css);
+    } else if (config?.type === 'js' || (!config?.type && /(^js!|\.js$)/.test(pathname))) {
+      result = loadScript(path, config?.js);
     } else {
       console.error(
         "Cannot infer the type of external resource, and please provide a type ('js' | 'css'). " +
@@ -145,12 +149,12 @@ const useExternal = (path?: string, options?: Options) => {
       element.removeEventListener('error', handler);
       if (resource) {
         resource.users -= 1;
-        if (resource.users === 0 && !options?.keepWhenUnused) {
+        if (resource.users === 0 && !config?.keepWhenUnused) {
           element.remove();
         }
       }
     };
-  }, [path]);
+  }, [path, optionsRef]);
 
   return status;
 };
