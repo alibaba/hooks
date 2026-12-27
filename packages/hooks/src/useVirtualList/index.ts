@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useRef } from 'react';
+import { useMemo, useState, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import useEventListener from '../useEventListener';
 import useLatest from '../useLatest';
@@ -53,7 +53,7 @@ const useVirtualList = <T = any>(list: T[], options: Options<T>) => {
 
   const size = useSize(containerTarget);
 
-  const scrollTriggerByScrollToFunc = useRef(false);
+  const pendingScroll = useRef<{ container: Element; top: number } | null>(null);
 
   const [range, setRange] = useState<VirtualRange<T>>({ items: [], style: {} });
   const pendingRange = useRef(range);
@@ -162,18 +162,29 @@ const useVirtualList = <T = any>(list: T[], options: Options<T>) => {
     wrapperTarget,
   );
 
-  useEffect(() => {
-    if (!size?.width || !size?.height) {
-      return;
-    }
-    calculateRange();
-  }, [size?.width, size?.height, list, itemHeight]);
+  useEffectWithTarget(
+    () => {
+      // A new container or layout can invalidate a jump before its scroll event arrives.
+      pendingScroll.current = null;
+      if (!size?.width || !size?.height) {
+        return;
+      }
+      calculateRange();
+    },
+    [size?.width, size?.height, list, itemHeight],
+    containerTarget,
+  );
 
   useEventListener(
     'scroll',
     (e) => {
-      if (scrollTriggerByScrollToFunc.current) {
-        scrollTriggerByScrollToFunc.current = false;
+      const pending = pendingScroll.current;
+      pendingScroll.current = null;
+      if (
+        pending &&
+        e.currentTarget === pending.container &&
+        pending.container.scrollTop === pending.top
+      ) {
         return;
       }
       e.preventDefault();
@@ -187,9 +198,9 @@ const useVirtualList = <T = any>(list: T[], options: Options<T>) => {
   const scrollTo = (index: number) => {
     const container = getTargetElement(containerTarget);
     if (container) {
-      scrollTriggerByScrollToFunc.current = true;
       container.scrollTop = getDistanceTop(index);
       calculateRange();
+      pendingScroll.current = { container, top: container.scrollTop };
     }
   };
 
