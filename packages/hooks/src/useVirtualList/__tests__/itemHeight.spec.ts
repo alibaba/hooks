@@ -1,5 +1,5 @@
-import { act, cleanup, fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { act, cleanup, fireEvent, renderHook } from '../../utils/tests';
 import type { Options } from '../index';
 import useVirtualList from '../index';
 
@@ -123,6 +123,59 @@ describe('itemHeight changes', () => {
 
     expect(result.current[0][0]).toEqual({ index: 30, data: 30 });
     expect(wrapper.style.marginTop).toBe('900px');
+  });
+
+  test('handles an upward scroll after consecutive jumps in the same frame', () => {
+    const { result, container, wrapper } = setup(30);
+    act(() => {
+      result.current[1](10);
+      result.current[1](60);
+    });
+    container.scrollTop = 300;
+    fireEvent.scroll(container);
+    expect(result.current[0].map((row) => row.index)).toEqual([
+      10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    ]);
+    expect(wrapper.style.marginTop).toBe('300px');
+  });
+
+  test('handles a scroll back to the jump offset after a layout change', () => {
+    const { result, container, wrapper, rerender } = setup(30);
+    act(() => result.current[1](0));
+    container.scrollTop = 900;
+    rerender(60);
+    expect(result.current[0][0].index).toBe(15);
+
+    container.scrollTop = 0;
+    fireEvent.scroll(container);
+    expect(result.current[0].map((row) => row.index)).toEqual([0, 1, 2, 3, 4]);
+    expect(wrapper.style.marginTop).toBe('0px');
+  });
+
+  test('drops a pending jump when the container is replaced at the same size', () => {
+    const list = Array.from({ length: 100 }, (_, index) => index);
+    const first = document.createElement('div');
+    const second = document.createElement('div');
+    for (const element of [first, second]) {
+      vi.spyOn(element, 'clientHeight', 'get').mockReturnValue(300);
+      vi.spyOn(element, 'clientWidth', 'get').mockReturnValue(300);
+    }
+    const { result, rerender } = renderHook(
+      (container) =>
+        useVirtualList(list, {
+          containerTarget: container,
+          wrapperTarget: null,
+          itemHeight: 30,
+          overscan: 0,
+        }),
+      { initialProps: first },
+    );
+    act(() => result.current[1](20));
+    rerender(second);
+    expect(result.current[0][0].index).toBe(0);
+    second.scrollTop = 600;
+    fireEvent.scroll(second);
+    expect(result.current[0][0].index).toBe(20);
   });
 
   test('handles unavailable targets and unmeasured containers', () => {

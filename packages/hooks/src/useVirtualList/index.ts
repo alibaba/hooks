@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useRef } from 'react';
+import { useMemo, useState, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import useEventListener from '../useEventListener';
 import useLatest from '../useLatest';
@@ -162,12 +162,18 @@ const useVirtualList = <T = any>(list: T[], options: Options<T>) => {
     wrapperTarget,
   );
 
-  useEffect(() => {
-    if (!size?.width || !size?.height) {
-      return;
-    }
-    calculateRange();
-  }, [size?.width, size?.height, list, itemHeight]);
+  useEffectWithTarget(
+    () => {
+      // A new container or layout can invalidate a jump before its scroll event arrives.
+      pendingScroll.current = null;
+      if (!size?.width || !size?.height) {
+        return;
+      }
+      calculateRange();
+    },
+    [size?.width, size?.height, list, itemHeight],
+    containerTarget,
+  );
 
   useEventListener(
     'scroll',
