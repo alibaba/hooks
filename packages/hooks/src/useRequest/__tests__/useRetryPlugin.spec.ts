@@ -20,6 +20,7 @@ describe('useRetryPlugin', () => {
       const service = vi.fn(async () => 'saved');
       const error = new Error('callback error');
       const onError = vi.fn();
+      const setCache = vi.fn();
       const callbacks = { onSuccess: vi.fn(), onFinally: vi.fn() };
       callbacks[callback].mockImplementation(() => {
         throw error;
@@ -29,6 +30,8 @@ describe('useRetryPlugin', () => {
         retryCount: 1,
         retryInterval: 100,
         loadingDelay: 50,
+        cacheKey: callback,
+        setCache,
         onError,
         ...callbacks,
       });
@@ -43,6 +46,9 @@ describe('useRetryPlugin', () => {
         expect(callbacks.onFinally).toHaveBeenCalledTimes(1);
         expect(callbacks.onFinally).toHaveBeenCalledWith([], 'saved', undefined);
         expect(onError).not.toHaveBeenCalled();
+        expect(setCache).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ data: 'saved', params: [] }),
+        );
         expect(result.current.data).toBe('saved');
         expect(result.current.error).toBeUndefined();
         expect(result.current.loading).toBe(false);

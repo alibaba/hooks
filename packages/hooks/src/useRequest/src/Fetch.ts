@@ -43,7 +43,12 @@ export default class Fetch<TData, TParams extends any[]> {
     return Object.assign({}, ...r);
   }
 
-  async runAsync(...params: TParams): Promise<TData> {
+  runAsync(...params: TParams): Promise<TData> {
+    return this.execute(params);
+  }
+
+  // Both entry points must go through the same debounce/throttle queue.
+  async execute(params: TParams, onErrorHandled?: () => void): Promise<TData> {
     this.count += 1;
     const currentCount = this.count;
 
@@ -91,11 +96,23 @@ export default class Fetch<TData, TParams extends any[]> {
         loading: false,
       });
 
-      this.options.onError?.(error as Error, params);
-      this.runPluginHandler('onError', error, params);
+      const { onError } = this.options;
+      try {
+        try {
+          onError?.(error as Error, params);
+        } finally {
+          // onError may have started a new request or cancelled this one.
+          if (currentCount === this.count) {
+            this.runPluginHandler('onError', error, params);
+          }
+        }
+      } finally {
+        this.finish(currentCount, params, undefined, error as Error | undefined);
+      }
 
-      this.finish(currentCount, params, undefined, error as Error | undefined);
-
+      if (onError) {
+        onErrorHandled?.();
+      }
       throw error;
     }
 
@@ -111,8 +128,11 @@ export default class Fetch<TData, TParams extends any[]> {
 
     // A callback error must not send a successful request through the retry plugin.
     try {
-      this.options.onSuccess?.(res, params);
-      this.runPluginHandler('onSuccess', res, params);
+      try {
+        this.options.onSuccess?.(res, params);
+      } finally {
+        this.runPluginHandler('onSuccess', res, params);
+      }
     } finally {
       this.finish(currentCount, params, res);
     }
@@ -131,13 +151,12 @@ export default class Fetch<TData, TParams extends any[]> {
   }
 
   run(...params: TParams) {
-    this.runAsync(...params).catch((error) => {
-      // cancellation is not a failure: `run` never reports it
-      if (isCancelledError(error)) {
-        return;
-      }
-
-      if (!this.options.onError || this.state.error !== error) {
+    // A newer request can change state.error before this rejection is observed.
+    let handled = false;
+    this.execute(params, () => {
+      handled = true;
+    }).catch((error) => {
+      if (!handled && !isCancelledError(error)) {
         console.error(error);
       }
     });

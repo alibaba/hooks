@@ -400,6 +400,86 @@ describe('useRequest', () => {
     unmount();
   });
 
+  test('runs error and finally plugins and clears loadingDelay when onError throws', async () => {
+    const failure = new Error('request failed');
+    const callbackError = new Error('handler failed');
+    const onFinally = vi.fn();
+    const plugin = { onError: vi.fn(), onFinally: vi.fn() };
+    const { result, unmount } = renderHook(() =>
+      useRequest(
+        () => Promise.reject(failure),
+        {
+          manual: true,
+          loadingDelay: 50,
+          onError: () => {
+            throw callbackError;
+          },
+          onFinally,
+        },
+        [() => plugin],
+      ),
+    );
+
+    await act(async () => {
+      await expect(result.current.runAsync()).rejects.toBe(callbackError);
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(result.current.error).toBe(failure);
+    expect(result.current.loading).toBe(false);
+    expect(plugin.onError).toHaveBeenCalledExactlyOnceWith(failure, []);
+    expect(onFinally).toHaveBeenCalledExactlyOnceWith([], undefined, failure);
+    expect(plugin.onFinally).toHaveBeenCalledExactlyOnceWith([], undefined, failure);
+    unmount();
+  });
+
+  test('run does not retry or log a handled error when onError starts a new request', async () => {
+    errorSpy.mockClear();
+    const failure = new Error('request failed');
+    const service = vi.fn(async () => 'saved').mockRejectedValueOnce(failure);
+    const onError = vi.fn();
+    const { result, unmount } = setUp(service, {
+      manual: true,
+      onError,
+      retryCount: 1,
+      retryInterval: 100,
+    });
+    onError.mockImplementationOnce(() => result.current.run());
+
+    await act(async () => {
+      result.current.run();
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(onError).toHaveBeenCalledExactlyOnceWith(failure, []);
+    expect(service).toHaveBeenCalledTimes(2);
+    expect(result.current.data).toBe('saved');
+    expect(errorSpy).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  test.each([
+    { debounceWait: 10, debounceMaxWait: 20 },
+    { throttleWait: 10, throttleLeading: false },
+  ])('reports an error rethrown by onError after scheduling with %o', async (options) => {
+    errorSpy.mockClear();
+    const failure = new Error('request failed');
+    const service = vi.fn(() => Promise.reject(failure));
+    const { result, unmount } = setUp(service, {
+      ...options,
+      manual: true,
+      onError: (error) => {
+        throw error;
+      },
+    });
+
+    await act(async () => {
+      result.current.refresh();
+      expect(service).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(errorSpy).toHaveBeenCalledExactlyOnceWith(failure);
+    unmount();
+  });
+
   test('run should stay silent when the request is cancelled', async () => {
     errorSpy.mockClear();
     act(() => {
