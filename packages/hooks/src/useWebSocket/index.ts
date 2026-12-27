@@ -55,6 +55,8 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
   const reconnectTimesRef = useRef(0);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  // The instance can change without a readyState change (e.g. two connecting URLs).
+  const [webSocketIns, setWebSocketIns] = useState<WebSocket>();
   const websocketRef = useRef<WebSocket>(undefined);
 
   const reconnect = () => {
@@ -84,7 +86,6 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
     }
 
     const ws = new WebSocket(socketUrl, protocols);
-    setReadyState(ReadyState.Connecting);
 
     ws.onerror = (event) => {
       if (websocketRef.current !== ws) {
@@ -122,6 +123,8 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
     };
 
     websocketRef.current = ws;
+    setWebSocketIns(ws);
+    setReadyState(ReadyState.Connecting);
   };
 
   const sendMessage: WebSocket['send'] = (message) => {
@@ -145,6 +148,8 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
     reconnectTimesRef.current = reconnectLimit;
     websocketRef.current?.close();
     websocketRef.current = undefined;
+    setWebSocketIns(undefined);
+    setReadyState(ReadyState.Closed);
   });
 
   useEffect(() => {
@@ -166,7 +171,7 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
     connect,
     disconnect,
     readyState,
-    webSocketIns: websocketRef.current,
+    webSocketIns,
   };
 }
 
