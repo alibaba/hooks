@@ -34,8 +34,9 @@ let listening = false;
 function calculate() {
   const width = window.innerWidth;
   const newInfo = {} as ResponsiveInfo;
-  let shouldUpdate = false;
-  for (const key of Object.keys(responsiveConfig)) {
+  const keys = Object.keys(responsiveConfig);
+  let shouldUpdate = keys.length !== Object.keys(info).length;
+  for (const key of keys) {
     newInfo[key] = width >= responsiveConfig[key];
     if (newInfo[key] !== info[key]) {
       shouldUpdate = true;
@@ -48,7 +49,7 @@ function calculate() {
 
 export function configResponsive(config: ResponsiveConfig) {
   responsiveConfig = config;
-  if (info) calculate();
+  if (info) handleResize();
 }
 
 function useResponsive() {
@@ -69,6 +70,7 @@ function useResponsive() {
     // https://github.com/alibaba/hooks/issues/1910
     if (!listening) {
       window.addEventListener('resize', handleResize);
+      listening = true;
     }
 
     const subscriber = () => {
@@ -76,6 +78,8 @@ function useResponsive() {
     };
 
     subscribers.add(subscriber);
+    // The configuration may have changed between render and subscription.
+    subscriber();
     return () => {
       subscribers.delete(subscriber);
       if (subscribers.size === 0) {
