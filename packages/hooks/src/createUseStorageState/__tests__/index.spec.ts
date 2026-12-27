@@ -164,32 +164,117 @@ describe('useStorageState', () => {
   });
 
   test.each([false, true])(
-    'should use stored preferences for updates in a mount effect (StrictMode: %s)',
+    'should use stored preferences for updates on mount and key change (StrictMode: %s)',
     (reactStrictMode) => {
       const storage = new TestStorage();
       storage.setItem('preferences', JSON.stringify({ theme: 'dark' }));
       const useStorageState = createUseStorageState(() => storage);
 
-      const { result, unmount } = renderHook(
-        () => {
-          const [preferences, setPreferences] = useStorageState<Record<string, string>>(
-            'preferences',
-            { defaultValue: {}, getInitialValueInEffect: true },
-          );
+      const { result, rerender, unmount } = renderHook(
+        ({ key, locale }) => {
+          const [preferences, setPreferences] = useStorageState<Record<string, string>>(key, {
+            defaultValue: {},
+            getInitialValueInEffect: true,
+          });
           useEffect(() => {
-            setPreferences((prev) => ({ ...prev, locale: 'en' }));
-          }, [setPreferences]);
+            setPreferences((prev) => ({ ...prev, locale }));
+          }, [locale, setPreferences]);
           return preferences;
         },
-        { reactStrictMode },
+        { initialProps: { key: 'preferences', locale: 'en' }, reactStrictMode },
       );
 
       const expected = { theme: 'dark', locale: 'en' };
       expect(result.current).toEqual(expected);
       expect(storage.getItem('preferences')).toBe(JSON.stringify(expected));
+
+      storage.setItem('other', JSON.stringify({ theme: 'light' }));
+      rerender({ key: 'other', locale: 'fr' });
+      const other = { theme: 'light', locale: 'fr' };
+      expect(result.current).toEqual(other);
+      expect(storage.getItem('other')).toBe(JSON.stringify(other));
+      expect(storage.getItem('preferences')).toBe(JSON.stringify(expected));
       unmount();
     },
   );
+
+  test('should apply a functional update to a storage event in the same batch', () => {
+    const storage = new TestStorage();
+    const useStorageState = createUseStorageState(() => storage);
+    const { result, unmount } = renderHook(
+      () => {
+        const [, write] = useStorageState<number>('count');
+        const [, writeOther] = useStorageState<number>('other');
+        const [count, update] = useStorageState('count', {
+          defaultValue: () => 0,
+          getInitialValueInEffect: true,
+          listenStorageChange: true,
+        });
+        return { count, write, writeOther, update };
+      },
+      { reactStrictMode: true },
+    );
+
+    act(() => {
+      result.current.write(5);
+      // An event for another key must not reload an unrelated change.
+      storage.setItem('count', '10');
+      result.current.writeOther(1);
+      result.current.update((prev = 0) => prev + 1);
+    });
+    expect(result.current.count).toBe(6);
+    expect(storage.getItem('count')).toBe('6');
+    unmount();
+  });
+
+  test('should keep the default when storage access is denied on mount', () => {
+    const denied = new Error('Storage access denied');
+    const useStorageState = createUseStorageState(() => {
+      throw denied;
+    });
+    const onError = vi.fn();
+    const { result, unmount } = renderHook(
+      () =>
+        useStorageState('key', {
+          defaultValue: 'fallback',
+          getInitialValueInEffect: true,
+          onError,
+        }),
+      { reactStrictMode: true },
+    );
+    expect(result.current[0]).toBe('fallback');
+    expect(onError).toHaveBeenCalledWith(denied);
+    unmount();
+  });
+
+  test('should report read and write errors during a mount update', () => {
+    const storage = new TestStorage();
+    storage.setItem('count', 'invalid JSON');
+    const full = new Error('Storage full');
+    vi.spyOn(storage, 'setItem').mockImplementation(() => {
+      throw full;
+    });
+    const onError = vi.fn();
+    const useStorageState = createUseStorageState(() => storage);
+    const { result, unmount } = renderHook(
+      () => {
+        const [count, update] = useStorageState('count', {
+          defaultValue: 1,
+          getInitialValueInEffect: true,
+          onError,
+        });
+        useEffect(() => {
+          update((prev = 0) => prev + 1);
+        }, [update]);
+        return count;
+      },
+      { reactStrictMode: true },
+    );
+    expect(result.current).toBe(2);
+    expect(onError).toHaveBeenCalledWith(expect.any(SyntaxError));
+    expect(onError).toHaveBeenCalledWith(full);
+    unmount();
+  });
 
   test('should not read storage in SSR when getInitialValueInEffect is true', () => {
     const storage = new TestStorage();
