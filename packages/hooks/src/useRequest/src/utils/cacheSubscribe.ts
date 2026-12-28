@@ -1,9 +1,11 @@
-type Listener = (data: any) => void;
+type Listener = (data: unknown, requestId?: number) => void;
 const listeners: Record<string, Listener[]> = {};
 
-const trigger = (key: string, data: any) => {
+const trigger = (key: string, data: unknown, requestId?: number) => {
   if (listeners[key]) {
-    listeners[key].forEach((item) => item(data));
+    listeners[key].forEach((item) => {
+      item(data, requestId);
+    });
   }
 };
 

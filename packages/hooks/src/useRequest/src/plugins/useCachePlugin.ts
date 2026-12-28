@@ -7,6 +7,17 @@ import type { CachedData } from '../utils/cache';
 import { setCachePromise, getCachePromise } from '../utils/cachePromise';
 import { trigger, subscribe } from '../utils/cacheSubscribe';
 
+/** Identifies a pending cache write and any newer value published while it waits. */
+interface CacheRequest {
+  key: string;
+  params: unknown[];
+  id: number;
+  latestBroadcast?: { data: unknown };
+}
+
+// Order requests across instances even when they start in the same millisecond.
+let requestId = 0;
+
 const isFresh = (time: number, staleTime: number): boolean =>
   staleTime === -1 || (staleTime > 0 && Date.now() - time <= staleTime);
 
@@ -23,9 +34,9 @@ const useCachePlugin: Plugin<any, any[]> = (
   const isPublishingRef = useRef(false);
 
   const currentPromiseRef = useRef<Promise<any>>(undefined);
-  const requestRef = useRef<{ key: string; params: unknown[] }>(undefined);
+  const requestRef = useRef<CacheRequest>(undefined);
 
-  const _setCache = (key: string, cachedData: CachedData) => {
+  const _setCache = (key: string, cachedData: CachedData, id?: number) => {
     if (customSetCache) {
       customSetCache(cachedData);
     } else {
@@ -35,7 +46,7 @@ const useCachePlugin: Plugin<any, any[]> = (
     // Skip our own synchronous notification without replacing the subscription.
     isPublishingRef.current = true;
     try {
-      trigger(key, cachedData.data);
+      trigger(key, cachedData.data, id);
     } finally {
       isPublishingRef.current = false;
     }
@@ -66,6 +77,9 @@ const useCachePlugin: Plugin<any, any[]> = (
   }, []);
 
   useIsomorphicLayoutEffect(() => {
+    if (requestRef.current?.key !== cacheKey) {
+      requestRef.current = undefined;
+    }
     if (!cacheKey) {
       return;
     }
@@ -75,7 +89,13 @@ const useCachePlugin: Plugin<any, any[]> = (
       fetchInstance.setState({ data: cacheData.data });
     }
 
-    return subscribe(cacheKey, (data) => {
+    return subscribe(cacheKey, (data, id = 0) => {
+      // Another instance can still be awaiting a shared, older promise.
+      // A mutation alone must not supersede a request.
+      const request = requestRef.current;
+      if (request?.key === cacheKey && (id > request.id || request.latestBroadcast)) {
+        request.latestBroadcast = { data };
+      }
       if (!isPublishingRef.current) {
         fetchInstance.setState({ data });
       }
@@ -111,7 +131,7 @@ const useCachePlugin: Plugin<any, any[]> = (
       }
     },
     onRequest: (service, args) => {
-      requestRef.current = { key: cacheKey, params: args };
+      requestRef.current = { key: cacheKey, params: args, id: ++requestId };
       let servicePromise = getCachePromise(cacheKey);
 
       // If has servicePromise, and is not trigger by self, then use it
@@ -126,13 +146,17 @@ const useCachePlugin: Plugin<any, any[]> = (
     },
     onSuccess: (data, params) => {
       // Fetch passes the same params array to both handlers, but the cache key can change.
-      if (requestRef.current?.key === cacheKey && requestRef.current.params === params) {
-        _setCache(cacheKey, {
-          data,
-          params,
-          time: Date.now(),
-        });
+      const request = requestRef.current;
+      if (request?.key !== cacheKey || request.params !== params) {
+        return;
       }
+      requestRef.current = undefined;
+      if (request.latestBroadcast) {
+        // Fetch already applied this response locally. Keep the newer broadcast instead.
+        fetchInstance.setState(request.latestBroadcast);
+        return;
+      }
+      _setCache(cacheKey, { data, params, time: Date.now() }, request.id);
     },
     onMutate: (data) => {
       _setCache(cacheKey, {

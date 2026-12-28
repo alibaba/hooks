@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { act, renderHook } from '../../utils/tests';
-import useRequest, { CancelledError } from '../index';
+import useRequest, { CancelledError, clearCache } from '../index';
 import { getCachePromise } from '../src/utils/cachePromise';
 
 function deferred() {
@@ -14,6 +14,59 @@ function deferred() {
 }
 
 describe('useRequest overlapping cached promises', () => {
+  test.each([
+    { outcome: 'success', expected: 'new' },
+    { outcome: 'failure', expected: 'old' },
+    { outcome: 'success then mutate', expected: 'edited' },
+  ])(
+    'only supersedes an older shared write after a newer publication ($outcome)',
+    async ({ outcome, expected }) => {
+      const previous = deferred();
+      const latest = deferred();
+      const service = vi
+        .fn<() => Promise<string>>()
+        .mockReturnValueOnce(previous.promise)
+        .mockReturnValueOnce(latest.promise);
+      const options = { manual: true, cacheKey: `shared-response-${outcome}`, cacheTime: -1 };
+      const hook = renderHook(() => ({
+        owner: useRequest(service, options),
+        follower: useRequest(service, options),
+        reader: useRequest(service, { ...options, staleTime: -1 }),
+      }));
+      const { owner, follower, reader } = hook.result.current;
+
+      await act(async () => {
+        const superseded = owner.runAsync().catch((error: unknown) => error);
+        const shared = follower.runAsync();
+        const current = owner.runAsync();
+        expect(service).toHaveBeenCalledTimes(2);
+        if (outcome === 'failure') {
+          latest.reject(new Error('failed'));
+          await expect(current).rejects.toThrow('failed');
+        } else {
+          latest.resolve('new');
+          await expect(current).resolves.toBe('new');
+          if (outcome === 'success then mutate') {
+            follower.mutate('edited');
+          }
+        }
+        previous.resolve('old');
+        await expect(superseded).resolves.toBeInstanceOf(CancelledError);
+        await expect(shared).resolves.toBe('old');
+      });
+
+      expect(hook.result.current.owner.data).toBe(expected);
+      expect(hook.result.current.follower.data).toBe(expected);
+      expect(hook.result.current.reader.data).toBe(expected);
+      await act(async () => {
+        await expect(reader.runAsync()).resolves.toBe(expected);
+      });
+      expect(service).toHaveBeenCalledTimes(2);
+      hook.unmount();
+      clearCache(options.cacheKey);
+    },
+  );
+
   test.each(['resolve', 'reject'] as const)(
     'keeps sharing the current request when a superseded request %ss',
     async (outcome) => {
