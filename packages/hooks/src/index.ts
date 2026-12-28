@@ -22,6 +22,7 @@ import useEventListener from './useEventListener';
 import useEventTarget from './useEventTarget';
 import useExternal from './useExternal';
 import useFavicon from './useFavicon';
+import useFocusTrap from './useFocusTrap';
 import useFocusWithin from './useFocusWithin';
 import useFullscreen from './useFullscreen';
 import useFusionTable from './useFusionTable';
@@ -153,6 +154,7 @@ export {
   clearCache,
   CancelledError,
   isCancelledError,
+  useFocusTrap,
   useFocusWithin,
   createUpdateEffect,
   useRafInterval,
