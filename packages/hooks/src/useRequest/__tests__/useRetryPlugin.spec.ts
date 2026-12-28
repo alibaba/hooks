@@ -14,6 +14,51 @@ describe('useRetryPlugin', () => {
   let hook: RenderHookResult<any, any>;
   let hook2: RenderHookResult<any, any>;
 
+  test.each(['before', 'after'])(
+    'does not retry old params when cacheKey changes %s the rejection',
+    async (when) => {
+      const error = new Error('offline');
+      const service = vi.fn(async (id: string) => id).mockRejectedValueOnce(error);
+      const setCache = vi.fn();
+      const { result, rerender, unmount } = renderHook(
+        (cacheKey: string) =>
+          useRequest(service, {
+            manual: true,
+            retryCount: 1,
+            retryInterval: 50,
+            cacheKey,
+            setCache,
+          }),
+        { initialProps: 'first' },
+      );
+
+      try {
+        let request: Promise<string>;
+        act(() => {
+          request = result.current.runAsync('first');
+        });
+        if (when === 'before') rerender('second');
+        await act(async () => {
+          await expect(request).rejects.toBe(error);
+        });
+        if (when === 'after') rerender('second');
+        await act(() => vi.advanceTimersByTimeAsync(50));
+        expect(setCache).not.toHaveBeenCalled();
+        expect(service.mock.calls).toEqual([['first']]);
+
+        service.mockRejectedValueOnce(error);
+        await act(async () => {
+          await expect(result.current.runAsync('second')).rejects.toBe(error);
+          await vi.advanceTimersByTimeAsync(50);
+        });
+        expect(service.mock.calls).toEqual([['first'], ['second'], ['second']]);
+        expect(result.current.data).toBe('second');
+      } finally {
+        unmount();
+      }
+    },
+  );
+
   test.each([0, 1, -1])(
     'cancel in onError stops retries for a terminal error (retryCount: %s)',
     async (retryCount) => {
