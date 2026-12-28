@@ -20,7 +20,7 @@ A hook that observes size change of an element.
 ## API
 
 ```typescript
-const size = useSize(target);
+const size = useSize(target, options);
 ```
 
 ### Params
@@ -28,6 +28,11 @@ const size = useSize(target);
 | Property | Description               | Type                                                          | Default |
 | -------- | ------------------------- | ------------------------------------------------------------- | ------- |
 | target   | DOM element or ref object | `Element` \| `(() => Element)` \| `MutableRefObject<Element>` | -       |
+| options  | Optional behavior          | `{ wait?: number }`                                           | `{}`    |
+
+`wait` debounces width/height updates by that many milliseconds. It is useful
+when an ancestor is animating and `ResizeObserver` fires on every frame; `0`
+(the default) keeps the existing requestAnimationFrame-batched behavior.
 
 ### Result
 

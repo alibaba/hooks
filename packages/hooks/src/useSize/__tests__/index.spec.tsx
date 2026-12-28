@@ -229,4 +229,28 @@ describe('useSize', () => {
     expect(result.current).toBe(initialSize);
     raf.mockRestore();
   });
+
+  test('debounces updates when wait is set', () => {
+    vi.useFakeTimers();
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((notify) => {
+      notify(0);
+      return 0;
+    });
+    const target = document.createElement('div');
+    const { result } = renderHook(() => useSize(target, { wait: 100 }));
+
+    act(() => callback?.([{ target: { clientWidth: 100, clientHeight: 50 } }]));
+    act(() => {
+      vi.advanceTimersByTime(99);
+    });
+    expect(result.current).toMatchObject({ width: 0, height: 0 });
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current).toMatchObject({ width: 100, height: 50 });
+
+    raf.mockRestore();
+    vi.useRealTimers();
+  });
 });

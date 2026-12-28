@@ -6,7 +6,16 @@ import useIsomorphicLayoutEffectWithTarget from '../utils/useIsomorphicLayoutEff
 
 type Size = { width: number; height: number };
 
-function useSize(target: BasicTarget): Size | undefined {
+export type UseSizeOptions = {
+  /**
+   * Debounce width/height updates by this many milliseconds. `0` (default)
+   * keeps the existing rAF-batched behavior.
+   */
+  wait?: number;
+};
+
+function useSize(target: BasicTarget, options?: UseSizeOptions): Size | undefined {
+  const wait = options?.wait ?? 0;
   const [state, setState] = useRafState<Size | undefined>(() => {
     const el = getTargetElement(target);
     return el ? { width: el.clientWidth, height: el.clientHeight } : undefined;
@@ -20,10 +29,22 @@ function useSize(target: BasicTarget): Size | undefined {
         return;
       }
 
-      const updateSize = ({ clientWidth: width, clientHeight: height }: Element) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const commitSize = ({ clientWidth: width, clientHeight: height }: Element) => {
         setState((previous) =>
           previous?.width === width && previous.height === height ? previous : { width, height },
         );
+      };
+      const updateSize = (element: Element) => {
+        if (wait <= 0) {
+          commitSize(element);
+          return;
+        }
+        if (timer !== undefined) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = undefined;
+          commitSize(element);
+        }, wait);
       };
 
       const resizeObserver = new ResizeObserver((entries) => {
@@ -56,12 +77,13 @@ function useSize(target: BasicTarget): Size | undefined {
       }
 
       return () => {
+        if (timer !== undefined) clearTimeout(timer);
         resizeObserver.disconnect();
         borderBoxObserver?.disconnect();
         intersectionObserver?.disconnect();
       };
     },
-    [],
+    [wait],
     target,
   );
 

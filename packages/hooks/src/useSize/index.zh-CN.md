@@ -20,7 +20,7 @@ nav:
 ## API
 
 ```typescript
-const size = useSize(target);
+const size = useSize(target, options);
 ```
 
 ### Params
@@ -28,6 +28,10 @@ const size = useSize(target);
 | 参数   | 说明             | 类型                                                          | 默认值 |
 | ------ | ---------------- | ------------------------------------------------------------- | ------ |
 | target | DOM 节点或者 ref | `Element` \| `(() => Element)` \| `MutableRefObject<Element>` | -      |
+| options | 可选行为 | `{ wait?: number }` | `{}` |
+
+`wait` 用于对宽高更新做防抖（毫秒）。当祖先元素在动画中、`ResizeObserver`
+每帧都触发时很有用；默认 `0` 保持原有的 requestAnimationFrame 批处理行为。
 
 ### Result
 
