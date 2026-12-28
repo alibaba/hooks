@@ -10,6 +10,7 @@ const useRetryPlugin: Plugin<any, any[]> = (
   const countRef = useRef<number>(0);
 
   const triggerByRetry = useRef(false);
+  const canRetryRef = useRef(false);
 
   useIsomorphicLayoutEffect(() => {
     // A retry cancelled in the queue never reaches onBefore to clear this flag.
@@ -24,11 +25,17 @@ const useRetryPlugin: Plugin<any, any[]> = (
     }
   }, [retryCount]);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
+      // A retry calls refresh with the previous params but writes to the current key.
+      canRetryRef.current = false;
+      countRef.current = 0;
+      if (timerRef.current !== undefined) {
+        clearTimeout(timerRef.current);
+        timerRef.current = undefined;
+      }
     };
-  }, []);
+  }, [cacheKey]);
 
   if (!retryCount) {
     return {};
@@ -36,6 +43,7 @@ const useRetryPlugin: Plugin<any, any[]> = (
 
   return {
     onBefore: () => {
+      canRetryRef.current = true;
       if (!triggerByRetry.current) {
         countRef.current = 0;
       }
@@ -50,6 +58,7 @@ const useRetryPlugin: Plugin<any, any[]> = (
       countRef.current = 0;
     },
     onError: () => {
+      if (!canRetryRef.current) return;
       countRef.current += 1;
       if (retryCount === -1 || countRef.current <= retryCount) {
         // Exponential backoff
