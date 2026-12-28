@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { fireEvent, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { BasicTarget } from '../../utils/domTarget';
 import type { Options } from '../index';
@@ -57,6 +57,35 @@ describe('useDrag', () => {
     expect(mockEvent.dataTransfer.setData).toHaveBeenLastCalledWith('custom', '2');
     events.dragend(mockEvent);
     expect(onDragEnd).toHaveBeenCalled();
+  });
+
+  test('should update and remove the drag image on the same target', () => {
+    const target = document.createElement('div');
+    const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn() };
+    const initialProps: Options = { dragImage: { image: '/preview.png' } };
+    const { rerender, unmount } = renderHook((options: Options) => useDrag(1, target, options), {
+      initialProps,
+    });
+
+    fireEvent.dragStart(target, { dataTransfer });
+    const preview = dataTransfer.setDragImage.mock.calls[0][0];
+    expect(preview.getAttribute('src')).toBe('/preview.png');
+    expect(dataTransfer.setDragImage).toHaveBeenCalledWith(preview, 0, 0);
+
+    rerender({ dragImage: { image: '/preview.png', offsetX: 8, offsetY: 12 } });
+    fireEvent.dragStart(target, { dataTransfer });
+    expect(dataTransfer.setDragImage).toHaveBeenLastCalledWith(preview, 8, 12);
+
+    const element = document.createElement('span');
+    rerender({ dragImage: { image: element } });
+    fireEvent.dragStart(target, { dataTransfer });
+    expect(dataTransfer.setDragImage).toHaveBeenLastCalledWith(element, 0, 0);
+
+    rerender({});
+    fireEvent.dragStart(target, { dataTransfer });
+    expect(dataTransfer.setDragImage).toHaveBeenCalledTimes(3);
+    expect(dataTransfer.setData).toHaveBeenCalledTimes(4);
+    unmount();
   });
 
   test(`should not work when target don't support addEventListener method`, () => {

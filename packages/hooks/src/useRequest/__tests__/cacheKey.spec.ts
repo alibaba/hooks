@@ -1,5 +1,5 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import useRequest, { clearCache } from '..';
 
 afterEach(() => {
@@ -7,30 +7,30 @@ afterEach(() => {
   clearCache();
 });
 
-test.each([false, true])(
-  'follows the current cache key after a cache hit (strict mode: %s)',
-  async (reactStrictMode) => {
-    const service = vi.fn(async () => 'unused');
-    const options = { manual: true, staleTime: -1, cacheTime: -1 };
-    const first = renderHook(() => useRequest(service, { ...options, cacheKey: 'first-entity' }), {
-      reactStrictMode,
-    });
-    const second = renderHook(
-      () => useRequest(service, { ...options, cacheKey: 'second-entity' }),
-      { reactStrictMode },
+describe.each([false, true])('changing cache keys (StrictMode: %s)', (reactStrictMode) => {
+  const service = vi.fn(async () => 'unused');
+  const renderRequest = (initialProps: string) =>
+    renderHook(
+      (cacheKey?: string) =>
+        useRequest(service, { manual: true, staleTime: -1, cacheTime: -1, cacheKey }),
+      {
+        initialProps,
+        reactStrictMode,
+      },
     );
+
+  test('follows the current cache key after a cache hit', async () => {
+    const first = renderRequest('first-entity');
+    const second = renderRequest('second-entity');
     act(() => {
       first.result.current.mutate('first entity');
       second.result.current.mutate('second entity');
     });
-    const current = renderHook(({ cacheKey }) => useRequest(service, { ...options, cacheKey }), {
-      initialProps: { cacheKey: 'first-entity' },
-      reactStrictMode,
-    });
+    const current = renderRequest('first-entity');
     expect(current.result.current.data).toBe('first entity');
-    current.rerender({ cacheKey: 'second-entity' });
+    current.rerender('second-entity');
     await act(async () => {
-      await current.result.current.runAsync();
+      await expect(current.result.current.runAsync()).resolves.toBe('second entity');
     });
     expect(current.result.current.data).toBe('second entity');
     expect(service).not.toHaveBeenCalled();
@@ -39,39 +39,38 @@ test.each([false, true])(
     expect(current.result.current.data).toBe('second entity');
     act(() => second.result.current.mutate('second entity updated'));
     expect(current.result.current.data).toBe('second entity updated');
-  },
-);
 
-test('unsubscribes when caching is disabled and subscribes when enabled again', () => {
-  const service = vi.fn(async () => 'unused');
-  const options = { manual: true, staleTime: -1, cacheTime: -1 };
-  const publisher = renderHook(() => useRequest(service, { ...options, cacheKey: 'toggle-cache' }));
-  act(() => publisher.result.current.mutate('initial'));
-  const current = renderHook(
-    ({ cacheKey }: { cacheKey?: string }) => useRequest(service, { ...options, cacheKey }),
-    { initialProps: { cacheKey: 'toggle-cache' } as { cacheKey?: string } },
-  );
-  expect(current.result.current.data).toBe('initial');
-  current.rerender({ cacheKey: undefined });
-  act(() => publisher.result.current.mutate('disabled update'));
-  expect(current.result.current.data).toBe('initial');
-  current.rerender({ cacheKey: 'toggle-cache' });
-  act(() => publisher.result.current.mutate('enabled update'));
-  expect(current.result.current.data).toBe('enabled update');
-});
-
-test('keeps other subscribers active after switching keys and unmounting', () => {
-  const service = vi.fn(async () => 'unused');
-  const options = { manual: true, staleTime: -1, cacheTime: -1 };
-  const publisher = renderHook(() => useRequest(service, { ...options, cacheKey: 'shared-cache' }));
-  const current = renderHook(({ cacheKey }) => useRequest(service, { ...options, cacheKey }), {
-    initialProps: { cacheKey: 'previous-cache' },
+    current.rerender('first-entity');
+    expect(current.result.current.data).toBe('first entity updated');
+    act(() => second.result.current.mutate('ignored'));
+    expect(current.result.current.data).toBe('first entity updated');
+    act(() => first.result.current.mutate('back on first'));
+    expect(current.result.current.data).toBe('back on first');
   });
-  const other = renderHook(() => useRequest(service, { ...options, cacheKey: 'shared-cache' }));
-  current.rerender({ cacheKey: 'shared-cache' });
-  act(() => current.result.current.mutate('mutated'));
-  expect(other.result.current.data).toBe('mutated');
-  current.unmount();
-  act(() => publisher.result.current.mutate('still subscribed'));
-  expect(other.result.current.data).toBe('still subscribed');
+
+  test('unsubscribes when caching is disabled and subscribes when enabled again', () => {
+    const publisher = renderRequest('toggle-cache');
+    act(() => publisher.result.current.mutate('initial'));
+    const current = renderRequest('toggle-cache');
+    expect(current.result.current.data).toBe('initial');
+    current.rerender(undefined);
+    act(() => publisher.result.current.mutate('disabled update'));
+    expect(current.result.current.data).toBe('initial');
+    current.rerender('toggle-cache');
+    expect(current.result.current.data).toBe('disabled update');
+    act(() => publisher.result.current.mutate('enabled update'));
+    expect(current.result.current.data).toBe('enabled update');
+  });
+
+  test('keeps other subscribers active after switching keys and unmounting', () => {
+    const publisher = renderRequest('shared-cache');
+    const current = renderRequest('previous-cache');
+    const other = renderRequest('shared-cache');
+    current.rerender('shared-cache');
+    act(() => current.result.current.mutate('mutated'));
+    expect(other.result.current.data).toBe('mutated');
+    current.unmount();
+    act(() => publisher.result.current.mutate('still subscribed'));
+    expect(other.result.current.data).toBe('still subscribed');
+  });
 });

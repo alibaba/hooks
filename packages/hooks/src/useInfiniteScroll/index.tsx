@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import ResizeObserver from 'resize-observer-polyfill';
 import useEventListener from '../useEventListener';
 import useMemoizedFn from '../useMemoizedFn';
@@ -8,6 +8,15 @@ import { getTargetElement } from '../utils/domTarget';
 import { getClientHeight, getScrollHeight, getScrollTop } from '../utils/rect';
 import useIsomorphicLayoutEffectWithTarget from '../utils/useIsomorphicLayoutEffectWithTarget';
 import type { Data, InfiniteScrollOptions, Service } from './types';
+
+const isVerticalColumnReverse = (el: Element) => {
+  const { display, flexDirection, writingMode } = window.getComputedStyle(el);
+  return (
+    (display === 'flex' || display === 'inline-flex') &&
+    flexDirection === 'column-reverse' &&
+    (!writingMode || writingMode === 'horizontal-tb')
+  );
+};
 
 const useInfiniteScroll = <TData extends Data>(
   service: Service<TData>,
@@ -36,12 +45,7 @@ const useInfiniteScroll = <TData extends Data>(
   // flag: set in onSuccess (bottom direction only) to trigger scrollMethod via effect
   const pendingBottomScrollCheckRef = useRef(false);
 
-  const noMore = useMemo(() => {
-    if (!isNoMore) {
-      return false;
-    }
-    return isNoMore(finalData);
-  }, [finalData]);
+  const noMore = isNoMore?.(finalData) ?? false;
 
   const { loading, error, run, runAsync, cancel } = useRequest(
     async (lastData?: TData) => {
@@ -56,18 +60,16 @@ const useInfiniteScroll = <TData extends Data>(
       },
       onBefore: () => onBefore?.(),
       onSuccess: (d) => {
+        const page = { ...d.currentData, list: [...(d.currentData.list ?? [])] };
         if (!d.lastData) {
-          setFinalData({
-            ...d.currentData,
-            list: [...(d.currentData.list ?? [])],
-          });
+          setFinalData(page);
         } else {
-          setFinalData({
-            ...d.currentData,
+          setFinalData((previous) => ({
+            ...page,
             list: isScrollToTop
-              ? [...d.currentData.list, ...(d.lastData.list ?? [])]
-              : [...(d.lastData.list ?? []), ...d.currentData.list],
-          });
+              ? [...page.list, ...(previous?.list ?? [])]
+              : [...(previous?.list ?? []), ...page.list],
+          }));
         }
 
         pendingBottomScrollCheckRef.current = !isScrollToTop && !!d.currentData.list?.length;
@@ -80,7 +82,11 @@ const useInfiniteScroll = <TData extends Data>(
               el = el === document ? document.documentElement : el;
               if (el) {
                 const scrollHeight = getScrollHeight(el);
-                (el as Element).scrollTo(0, scrollHeight - scrollBottom.current);
+                const scrollTop = scrollHeight - scrollBottom.current;
+                (el as Element).scrollTo(
+                  0,
+                  isVerticalColumnReverse(el as Element) ? -scrollTop : scrollTop,
+                );
               }
             });
           });
@@ -133,9 +139,18 @@ const useInfiniteScroll = <TData extends Data>(
     }
 
     const targetEl = el === document ? document.documentElement : el;
-    const scrollTop = getScrollTop(targetEl);
+    const scrollElement = targetEl as Element;
+    // A hidden panel has no viewport to fill. ResizeObserver checks it again when shown.
+    const clientHeight = el === document ? getClientHeight(targetEl) : scrollElement.clientHeight;
+    if (el !== document && clientHeight === 0) {
+      return;
+    }
+
+    // Read the actual element offset to preserve negative values on independently scrolling body elements.
+    const scrollTop = isVerticalColumnReverse(scrollElement)
+      ? -scrollElement.scrollTop
+      : getScrollTop(targetEl);
     const scrollHeight = getScrollHeight(targetEl);
-    const clientHeight = getClientHeight(targetEl);
 
     if (isScrollToTop) {
       if (

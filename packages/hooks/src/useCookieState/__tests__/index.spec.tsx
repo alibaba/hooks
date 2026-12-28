@@ -69,6 +69,46 @@ describe('useCookieState', () => {
     expect(hook.result.current.state).toBe('');
   });
 
+  test.each([false, true])(
+    'reads and updates only the active cookie after a key change (StrictMode: %s)',
+    (reactStrictMode) => {
+      Cookies.set('light-theme', 'day');
+      Cookies.set('dark-theme', 'night');
+      const { result, rerender, unmount } = renderHook(
+        (key: string) => useCookieState(key, { defaultValue: () => 'auto' }),
+        { initialProps: 'light-theme', reactStrictMode },
+      );
+      try {
+        const [, update] = result.current;
+        expect(result.current[0]).toBe('day');
+        rerender('dark-theme');
+        expect(result.current[0]).toBe('night');
+        expect(result.current[1]).toBe(update);
+        act(() => update((theme) => `${theme}-custom`));
+        expect(result.current[0]).toBe('night-custom');
+        expect(Cookies.get('dark-theme')).toBe('night-custom');
+        expect(Cookies.get('light-theme')).toBe('day');
+
+        rerender('missing-theme');
+        expect(result.current[0]).toBe('auto');
+        expect(Cookies.get('missing-theme')).toBeUndefined();
+        rerender('dark-theme');
+        expect(result.current[0]).toBe('night-custom');
+        act(() => update(undefined));
+        expect(result.current[0]).toBeUndefined();
+        expect(Cookies.get('dark-theme')).toBeUndefined();
+        expect(Cookies.get('light-theme')).toBe('day');
+        rerender('light-theme');
+        expect(result.current[0]).toBe('day');
+      } finally {
+        unmount();
+        Cookies.remove('light-theme');
+        Cookies.remove('dark-theme');
+        Cookies.remove('missing-theme');
+      }
+    },
+  );
+
   test.each([
     { name: 'hook options', options: { path: '/account' }, updateOptions: undefined },
     { name: 'update options', options: { path: '/' }, updateOptions: { path: '/account' } },

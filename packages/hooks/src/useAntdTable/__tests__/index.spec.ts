@@ -1,9 +1,9 @@
 import type { RenderHookResult } from '@testing-library/react';
-import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { Form } from 'antd';
 import React, { createElement, useEffect } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { sleep } from '../../utils/testingHelpers';
+import { act, render, renderHook, waitFor } from '../../utils/tests';
 import useAntdTable from '../index';
 
 interface Query {
@@ -131,6 +131,69 @@ describe('useAntdTable', () => {
 
     await sleep(1);
     expect(queryArgs).toBeUndefined();
+  });
+
+  const startPendingSearch = async () => {
+    let finishFirst!: (values: { name: string }) => void;
+    const firstValidation = new Promise<{ name: string }>((resolve) => {
+      finishFirst = resolve;
+    });
+    const validateFields = vi
+      .fn<() => Promise<{ name: string }>>()
+      .mockReturnValueOnce(firstValidation);
+    const service = vi.fn(async (_query: Query, values: { name: string }) => ({
+      total: 1,
+      list: [values.name],
+    }));
+    const searchForm = { ...form, validateFields, resetFields: vi.fn() };
+    const hook = renderHook(
+      (ready) => useAntdTable(service, { manual: true, ready, form: searchForm }),
+      { initialProps: true },
+    );
+
+    act(() => hook.result.current.search.submit());
+    await waitFor(() => expect(validateFields).toHaveBeenCalledTimes(1));
+    return { ...hook, finishFirst, service, searchForm };
+  };
+
+  test.each(['submit', 'reset'] as const)(
+    'ignores an earlier search that finishes validating after a second %s',
+    async (action) => {
+      const { result, finishFirst, service, searchForm, unmount } = await startPendingSearch();
+      searchForm.validateFields.mockResolvedValueOnce({ name: 'new' });
+      act(() => result.current.search[action]());
+      await waitFor(() => expect(result.current.tableProps.dataSource).toEqual(['new']));
+
+      await act(async () => finishFirst({ name: 'old' }));
+      expect(service).toHaveBeenCalledTimes(1);
+      expect(result.current.tableProps.dataSource).toEqual(['new']);
+      unmount();
+    },
+  );
+
+  test('ignores an earlier search when the latest validation fails', async () => {
+    const { result, finishFirst, service, searchForm, unmount } = await startPendingSearch();
+    searchForm.validateFields.mockRejectedValueOnce(new Error('invalid'));
+    act(() => result.current.search.submit());
+    await waitFor(() => expect(searchForm.validateFields).toHaveBeenCalledTimes(2));
+
+    await act(async () => finishFirst({ name: 'old' }));
+    expect(service).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  test('ignores an earlier search after a reset while not ready', async () => {
+    const { result, rerender, finishFirst, service, searchForm, unmount } =
+      await startPendingSearch();
+    rerender(false);
+    act(() => result.current.search.reset());
+    expect(searchForm.resetFields).toHaveBeenCalledTimes(1);
+    rerender(true);
+
+    await act(async () => finishFirst({ name: 'old' }));
+    expect(searchForm.validateFields).toHaveBeenCalledTimes(1);
+    expect(service).not.toHaveBeenCalled();
+    unmount();
   });
 
   test('should submit transformed values from ProForm', async () => {
