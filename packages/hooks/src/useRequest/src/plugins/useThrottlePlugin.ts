@@ -68,9 +68,13 @@ const useThrottlePlugin: Plugin<any, any[]> = (
   useUpdateEffect(() => {
     if (ready === false) {
       throttledRef.current?.cancel();
+      // Only the initial auto-run can be loading before the first request starts.
+      if (pendingRejectRef.current && fetchInstance.count === 0 && fetchInstance.state.loading) {
+        fetchInstance.setState({ loading: false });
+      }
       cancelPendingPromise(pendingRejectRef);
     }
-  }, [ready]);
+  }, [ready, fetchInstance]);
 
   if (!throttleWait) {
     return {};
