@@ -169,4 +169,30 @@ describe('useCookieState', () => {
     expect(result2.current.state).toBe('D');
     expect(Cookies.get(COOKIE_NAME)).toBe('D');
   });
+
+  test.each([false, true])(
+    'should chain functional updates within the same batch (StrictMode: %s)',
+    (reactStrictMode) => {
+      const COOKIE = 'test-batched-func-updater';
+      Cookies.remove(COOKIE);
+      try {
+        const { result, unmount } = renderHook(
+          () => useCookieState(COOKIE, { defaultValue: '0' }),
+          {
+            reactStrictMode,
+          },
+        );
+        act(() => {
+          result.current[1]((prev) => String(Number(prev) + 1));
+          result.current[1]((prev) => String(Number(prev) + 1));
+          result.current[1]((prev) => String(Number(prev) + 1));
+        });
+        expect(result.current[0]).toBe('3');
+        expect(Cookies.get(COOKIE)).toBe('3');
+        unmount();
+      } finally {
+        Cookies.remove(COOKIE);
+      }
+    },
+  );
 });

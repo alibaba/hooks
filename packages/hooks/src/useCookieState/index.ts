@@ -1,5 +1,5 @@
 import Cookies from 'js-cookie';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import useMemoizedFn from '../useMemoizedFn';
 import { isFunction, isString } from '../utils';
 
@@ -64,18 +64,23 @@ const useCookieState = (cookieKey: string, options: Options = {}) => {
   };
 
   const [state, setState] = useState(readCookie);
+  const stateRef = useRef<State>(state);
+  stateRef.current = state;
   const [previousKey, setPreviousKey] = useState(cookieKey);
   if (previousKey !== cookieKey) {
     setPreviousKey(cookieKey);
-    setState(readCookie());
+    const nextState = readCookie();
+    stateRef.current = nextState;
+    setState(nextState);
   }
 
   const updateState = useMemoizedFn(
     (newValue: State | ((prevState: State) => State), newOptions: CookieAttributes = {}) => {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { defaultValue, ...restOptions } = { ...options, ...newOptions };
-      const value = isFunction(newValue) ? newValue(state) : newValue;
+      const value = isFunction(newValue) ? newValue(stateRef.current) : newValue;
 
+      stateRef.current = value;
       setState(value);
 
       if (value === undefined) {
