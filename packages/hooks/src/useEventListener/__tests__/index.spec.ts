@@ -102,4 +102,58 @@ describe('useEventListener', () => {
     container.dispatchEvent(new Event('scroll'));
     expect(state).toBe(1);
   });
+
+  test('should not re-attach once listeners after rerender with an inline event array', () => {
+    let count = 0;
+    const onEvent = () => {
+      count++;
+    };
+    const { rerender, unmount } = renderHook(
+      ({ tick }) => {
+        void tick;
+        useEventListener(['click', 'focus'], onEvent, { target: () => container, once: true });
+        return tick;
+      },
+      { initialProps: { tick: 0 } },
+    );
+
+    container.click();
+    container.dispatchEvent(new Event('focus'));
+    expect(count).toBe(2);
+
+    rerender({ tick: 1 });
+    container.click();
+    container.dispatchEvent(new Event('focus'));
+    expect(count).toBe(2);
+
+    unmount();
+  });
+
+  test('should re-bind listeners when inline event array contents change', () => {
+    let clicks = 0;
+    let focuses = 0;
+    const { rerender } = renderHook(
+      ({ events }: { events: string[] }) =>
+        useEventListener(
+          events,
+          (ev) => {
+            if (ev.type === 'click') clicks++;
+            if (ev.type === 'focus') focuses++;
+          },
+          { target: () => container },
+        ),
+      { initialProps: { events: ['click'] } },
+    );
+
+    container.click();
+    container.dispatchEvent(new Event('focus'));
+    expect(clicks).toBe(1);
+    expect(focuses).toBe(0);
+
+    rerender({ events: ['focus'] });
+    container.click();
+    container.dispatchEvent(new Event('focus'));
+    expect(clicks).toBe(1);
+    expect(focuses).toBe(1);
+  });
 });
