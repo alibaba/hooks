@@ -18,6 +18,7 @@ export interface Options {
   onClose?: (event: WebSocketEventMap['close'], instance: WebSocket) => void;
   onMessage?: (message: WebSocketEventMap['message'], instance: WebSocket) => void;
   onError?: (event: WebSocketEventMap['error'], instance: WebSocket) => void;
+  onMaxAttempt?: () => void;
 
   protocols?: string | string[];
 }
@@ -40,6 +41,7 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
     onClose,
     onMessage,
     onError,
+    onMaxAttempt,
     protocols,
   } = options;
 
@@ -50,10 +52,12 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
   const onCloseRef = useLatest(onClose);
   const onMessageRef = useLatest(onMessage);
   const onErrorRef = useLatest(onError);
+  const onMaxAttemptRef = useLatest(onMaxAttempt);
   const readyStateRef = useLatest(readyState);
 
   const reconnectTimesRef = useRef(0);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const maxAttemptThrottle = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // The instance can change without a readyState change (e.g. two connecting URLs).
   const [webSocketIns, setWebSocketIns] = useState<WebSocket>();
@@ -73,6 +77,14 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
         connectWs();
         reconnectTimesRef.current++;
       }, reconnectInterval);
+    } else {
+      if (maxAttemptThrottle.current) {
+        clearTimeout(maxAttemptThrottle.current);
+      }
+
+      maxAttemptThrottle.current = setTimeout(() => {
+        onMaxAttemptRef.current?.();
+      }, 100);
     }
   };
 
@@ -143,6 +155,10 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
   const disconnect = useMemoizedFn(() => {
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current);
+    }
+
+    if (maxAttemptThrottle.current) {
+      clearTimeout(maxAttemptThrottle.current);
     }
 
     reconnectTimesRef.current = reconnectLimit;
