@@ -5,8 +5,10 @@ import { isNumber } from '../utils';
 const useInterval = (fn: () => void, delay?: number, options: { immediate?: boolean } = {}) => {
   const timerCallback = useMemoizedFn(fn);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const cancelledRef = useRef(false);
 
   const clear = useCallback(() => {
+    cancelledRef.current = true;
     if (timerRef.current) {
       clearInterval(timerRef.current);
     }
@@ -16,10 +18,13 @@ const useInterval = (fn: () => void, delay?: number, options: { immediate?: bool
     if (!isNumber(delay) || delay < 0) {
       return;
     }
+    cancelledRef.current = false;
     if (options.immediate) {
       timerCallback();
     }
-    timerRef.current = setInterval(timerCallback, delay);
+    if (!cancelledRef.current) {
+      timerRef.current = setInterval(timerCallback, delay);
+    }
     return clear;
   }, [delay, options.immediate]);
 
