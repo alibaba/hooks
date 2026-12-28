@@ -10,15 +10,14 @@ const setCachePromise = (cacheKey: CachedKey, promise: Promise<any>) => {
   // Because the promise.finally will change the reference of the promise
   cachePromise.set(cacheKey, promise);
 
-  // no use promise.finally for compatibility
-  promise
-    .then((res) => {
+  const clearIfCurrent = () => {
+    if (cachePromise.get(cacheKey) === promise) {
       cachePromise.delete(cacheKey);
-      return res;
-    })
-    .catch(() => {
-      cachePromise.delete(cacheKey);
-    });
+    }
+  };
+
+  // Handle rejection directly so an onError retry cannot reuse the failed promise.
+  promise.then(clearIfCurrent, clearIfCurrent);
 };
 
 export { getCachePromise, setCachePromise };

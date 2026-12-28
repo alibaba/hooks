@@ -60,18 +60,16 @@ const useInfiniteScroll = <TData extends Data>(
       },
       onBefore: () => onBefore?.(),
       onSuccess: (d) => {
+        const page = { ...d.currentData, list: [...(d.currentData.list ?? [])] };
         if (!d.lastData) {
-          setFinalData({
-            ...d.currentData,
-            list: [...(d.currentData.list ?? [])],
-          });
+          setFinalData(page);
         } else {
-          setFinalData({
-            ...d.currentData,
+          setFinalData((previous) => ({
+            ...page,
             list: isScrollToTop
-              ? [...d.currentData.list, ...(d.lastData.list ?? [])]
-              : [...(d.lastData.list ?? []), ...d.currentData.list],
-          });
+              ? [...page.list, ...(previous?.list ?? [])]
+              : [...(previous?.list ?? []), ...page.list],
+          }));
         }
 
         pendingBottomScrollCheckRef.current = !isScrollToTop && !!d.currentData.list?.length;
@@ -142,12 +140,17 @@ const useInfiniteScroll = <TData extends Data>(
 
     const targetEl = el === document ? document.documentElement : el;
     const scrollElement = targetEl as Element;
+    // A hidden panel has no viewport to fill. ResizeObserver checks it again when shown.
+    const clientHeight = el === document ? getClientHeight(targetEl) : scrollElement.clientHeight;
+    if (el !== document && clientHeight === 0) {
+      return;
+    }
+
     // Read the actual element offset to preserve negative values on independently scrolling body elements.
     const scrollTop = isVerticalColumnReverse(scrollElement)
       ? -scrollElement.scrollTop
       : getScrollTop(targetEl);
     const scrollHeight = getScrollHeight(targetEl);
-    const clientHeight = getClientHeight(targetEl);
 
     if (isScrollToTop) {
       if (

@@ -55,6 +55,8 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
   const reconnectTimesRef = useRef(0);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  // The instance can change without a readyState change (e.g. two connecting URLs).
+  const [webSocketIns, setWebSocketIns] = useState<WebSocket>();
   const websocketRef = useRef<WebSocket>(undefined);
 
   const reconnect = () => {
@@ -84,7 +86,6 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
     }
 
     const ws = new WebSocket(socketUrl, protocols);
-    setReadyState(ReadyState.Connecting);
 
     ws.onerror = (event) => {
       if (websocketRef.current !== ws) {
@@ -122,6 +123,8 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
     };
 
     websocketRef.current = ws;
+    setWebSocketIns(ws);
+    setReadyState(ReadyState.Connecting);
   };
 
   const sendMessage: WebSocket['send'] = (message) => {
@@ -132,12 +135,12 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
     }
   };
 
-  const connect = () => {
+  const connect = useMemoizedFn(() => {
     reconnectTimesRef.current = 0;
     connectWs();
-  };
+  });
 
-  const disconnect = () => {
+  const disconnect = useMemoizedFn(() => {
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current);
     }
@@ -145,25 +148,30 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
     reconnectTimesRef.current = reconnectLimit;
     websocketRef.current?.close();
     websocketRef.current = undefined;
-  };
+    setWebSocketIns(undefined);
+    setReadyState(ReadyState.Closed);
+  });
 
   useEffect(() => {
-    if (!manual && socketUrl) {
-      connect();
+    if (manual) {
+      return;
     }
-  }, [socketUrl, manual]);
+    if (socketUrl) {
+      connect();
+    } else {
+      disconnect();
+    }
+  }, [socketUrl, manual, connect, disconnect]);
 
-  useUnmount(() => {
-    disconnect();
-  });
+  useUnmount(disconnect);
 
   return {
     latestMessage,
     sendMessage: useMemoizedFn(sendMessage),
-    connect: useMemoizedFn(connect),
-    disconnect: useMemoizedFn(disconnect),
+    connect,
+    disconnect,
     readyState,
-    webSocketIns: websocketRef.current,
+    webSocketIns,
   };
 }
 

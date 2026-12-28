@@ -28,7 +28,7 @@ const useDebouncePlugin: Plugin<any, any[]> = (
 
   useEffect(() => {
     if (debounceWait) {
-      const _originRunAsync = fetchInstance.runAsync.bind(fetchInstance);
+      const _originExecute = fetchInstance.execute.bind(fetchInstance);
 
       debouncedRef.current = debounce(
         (callback: (...args: any[]) => void) => {
@@ -40,9 +40,9 @@ const useDebouncePlugin: Plugin<any, any[]> = (
 
       // debounce runAsync should be promise
       // https://github.com/lodash/lodash/issues/4400#issuecomment-834800398
-      fetchInstance.runAsync = (...args) => {
+      fetchInstance.execute = (...args) => {
         if (fetchInstance.options.ready === false) {
-          return _originRunAsync(...args);
+          return _originExecute(...args);
         }
 
         cancelPendingPromise(pendingRejectRef);
@@ -53,7 +53,7 @@ const useDebouncePlugin: Plugin<any, any[]> = (
           debouncedRef.current?.(() => {
             callbackInvoked = true;
             pendingRejectRef.current = undefined;
-            _originRunAsync(...args)
+            _originExecute(...args)
               .then(resolve)
               .catch(reject);
           });
@@ -67,7 +67,7 @@ const useDebouncePlugin: Plugin<any, any[]> = (
       return () => {
         debouncedRef.current?.cancel();
         cancelPendingPromise(pendingRejectRef);
-        fetchInstance.runAsync = _originRunAsync;
+        fetchInstance.execute = _originExecute;
       };
     }
   }, [debounceWait, options, fetchInstance]);
