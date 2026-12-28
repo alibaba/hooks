@@ -52,17 +52,21 @@ describe('useCachePlugin', () => {
       });
       act(() => peer.result.current.mutate('project B'));
 
-      const hook = renderHook((cacheKey: string) => useRequest(request, { ...options, cacheKey }), {
-        initialProps: keyA,
-        reactStrictMode,
-      });
+      const onSuccess = vi.fn();
+      const hook = renderHook(
+        (cacheKey: string) => useRequest(request, { ...options, cacheKey, onSuccess }),
+        { initialProps: keyA, reactStrictMode },
+      );
       act(() => hook.result.current.run(1));
       hook.rerender(keyB);
+      expect(hook.result.current.data).toBe('project B');
       await act(async () => {
         vi.advanceTimersByTime(1000);
       });
 
+      expect(onSuccess).toHaveBeenCalledWith('success', [1]);
       expect(hook.result.current.loading).toBe(false);
+      expect(hook.result.current.data).toBe('project B');
       expect(peer.result.current.data).toBe('project B');
       await act(async () => {
         await expect(hook.result.current.runAsync(2)).resolves.toBe('project B');

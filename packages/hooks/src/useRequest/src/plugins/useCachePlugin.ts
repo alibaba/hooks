@@ -9,10 +9,10 @@ import { trigger, subscribe } from '../utils/cacheSubscribe';
 
 /** Identifies a pending cache write and any newer value published while it waits. */
 interface CacheRequest {
-  key: string;
+  writeKey: string | undefined;
   params: unknown[];
   id: number;
-  latestBroadcast?: { data: unknown };
+  latestSnapshot?: { data: unknown };
 }
 
 // Order requests across instances even when they start in the same millisecond.
@@ -77,14 +77,18 @@ const useCachePlugin: Plugin<any, any[]> = (
   }, []);
 
   useIsomorphicLayoutEffect(() => {
-    if (requestRef.current?.key !== cacheKey) {
-      requestRef.current = undefined;
-    }
     if (!cacheKey) {
+      requestRef.current = undefined;
       return;
     }
     // A sibling may have updated the cache between render and commit.
     const cacheData = _getCache(cacheKey);
+    const pending = requestRef.current;
+    if (pending && pending.writeKey !== cacheKey) {
+      // A committed key change retires the write, even if we later switch back.
+      pending.writeKey = undefined;
+      pending.latestSnapshot = cacheData && { data: cacheData.data };
+    }
     if (cacheData && !Object.is(cacheData.data, fetchInstance.state.data)) {
       fetchInstance.setState({ data: cacheData.data });
     }
@@ -93,8 +97,8 @@ const useCachePlugin: Plugin<any, any[]> = (
       // Another instance can still be awaiting a shared, older promise.
       // A mutation alone must not supersede a request.
       const request = requestRef.current;
-      if (request?.key === cacheKey && (id > request.id || request.latestBroadcast)) {
-        request.latestBroadcast = { data };
+      if (request && (!request.writeKey || id > request.id || request.latestSnapshot)) {
+        request.latestSnapshot = { data };
       }
       if (!isPublishingRef.current) {
         fetchInstance.setState({ data });
@@ -131,7 +135,7 @@ const useCachePlugin: Plugin<any, any[]> = (
       }
     },
     onRequest: (service, args) => {
-      requestRef.current = { key: cacheKey, params: args, id: ++requestId };
+      requestRef.current = { writeKey: cacheKey, params: args, id: ++requestId };
       let servicePromise = getCachePromise(cacheKey);
 
       // If has servicePromise, and is not trigger by self, then use it
@@ -147,16 +151,18 @@ const useCachePlugin: Plugin<any, any[]> = (
     onSuccess: (data, params) => {
       // Fetch passes the same params array to both handlers, but the cache key can change.
       const request = requestRef.current;
-      if (request?.key !== cacheKey || request.params !== params) {
+      if (!request || request.params !== params) {
         return;
       }
       requestRef.current = undefined;
-      if (request.latestBroadcast) {
-        // Fetch already applied this response locally. Keep the newer broadcast instead.
-        fetchInstance.setState(request.latestBroadcast);
+      if (request.latestSnapshot) {
+        // Fetch already applied this response locally. Restore the newer cache snapshot.
+        fetchInstance.setState(request.latestSnapshot);
         return;
       }
-      _setCache(cacheKey, { data, params, time: Date.now() }, request.id);
+      if (request.writeKey === cacheKey) {
+        _setCache(cacheKey, { data, params, time: Date.now() }, request.id);
+      }
     },
     onMutate: (data) => {
       _setCache(cacheKey, {
