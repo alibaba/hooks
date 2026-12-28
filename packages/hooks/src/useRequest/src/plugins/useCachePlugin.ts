@@ -7,6 +7,9 @@ import type { CachedData } from '../utils/cache';
 import { setCachePromise, getCachePromise } from '../utils/cachePromise';
 import { trigger, subscribe } from '../utils/cacheSubscribe';
 
+const isFresh = (time: number, staleTime: number): boolean =>
+  staleTime === -1 || (staleTime > 0 && Date.now() - time <= staleTime);
+
 const useCachePlugin: Plugin<any, any[]> = (
   fetchInstance,
   {
@@ -55,7 +58,7 @@ const useCachePlugin: Plugin<any, any[]> = (
     if (cacheData) {
       fetchInstance.state.data = cacheData.data;
       fetchInstance.state.params = cacheData.params;
-      if (staleTime === -1 || Date.now() - cacheData.time <= staleTime) {
+      if (isFresh(cacheData.time, staleTime)) {
         fetchInstance.state.loading = false;
       }
     }
@@ -91,7 +94,7 @@ const useCachePlugin: Plugin<any, any[]> = (
       }
 
       // If the data is fresh, stop request
-      if (staleTime === -1 || Date.now() - cacheData.time <= staleTime) {
+      if (isFresh(cacheData.time, staleTime)) {
         return {
           loading: false,
           data: cacheData?.data,
