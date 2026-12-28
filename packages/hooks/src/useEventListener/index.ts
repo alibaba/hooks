@@ -48,6 +48,8 @@ function useEventListener(eventName: string | string[], handler: noop, options: 
   const { enable = true } = options;
 
   const handlerRef = useLatest(handler);
+  const eventNameRef = useLatest(eventName);
+  const eventNameKey = Array.isArray(eventName) ? JSON.stringify(eventName) : eventName;
 
   useEffectWithTarget(
     () => {
@@ -64,7 +66,10 @@ function useEventListener(eventName: string | string[], handler: noop, options: 
         return handlerRef.current(event);
       };
 
-      const eventNameArray = Array.isArray(eventName) ? eventName : [eventName];
+      const currentEventName = eventNameRef.current;
+      const eventNameArray = Array.isArray(currentEventName)
+        ? currentEventName
+        : [currentEventName];
 
       eventNameArray.forEach((event) => {
         targetElement.addEventListener(event, eventListener, {
@@ -82,7 +87,7 @@ function useEventListener(eventName: string | string[], handler: noop, options: 
         });
       };
     },
-    [eventName, options.capture, options.once, options.passive, enable],
+    [eventNameKey, options.capture, options.once, options.passive, enable],
     options.target,
   );
 }
