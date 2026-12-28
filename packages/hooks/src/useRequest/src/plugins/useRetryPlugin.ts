@@ -1,11 +1,20 @@
 import { useEffect, useRef } from 'react';
+import useIsomorphicLayoutEffect from '../../../useIsomorphicLayoutEffect';
 import type { Plugin } from '../types';
 
-const useRetryPlugin: Plugin<any, any[]> = (fetchInstance, { retryInterval, retryCount }) => {
+const useRetryPlugin: Plugin<any, any[]> = (
+  fetchInstance,
+  { retryInterval, retryCount, ready, cacheKey = '' },
+) => {
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const countRef = useRef<number>(0);
 
   const triggerByRetry = useRef(false);
+
+  useIsomorphicLayoutEffect(() => {
+    // A retry cancelled in the queue never reaches onBefore to clear this flag.
+    triggerByRetry.current = false;
+  }, [ready, cacheKey]);
 
   useEffect(() => {
     if (!retryCount && timerRef.current) {
