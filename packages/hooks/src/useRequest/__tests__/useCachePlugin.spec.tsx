@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { request } from '../../utils/testingHelpers';
 import { act, render, renderHook } from '../../utils/tests';
@@ -39,6 +39,147 @@ describe('useCachePlugin', () => {
       vi.advanceTimersByTime(1000);
     });
     expect(hook2.result.current.loading).toBe(false);
+  });
+
+  test.each([false, true])(
+    'a pending request should not overwrite a different cacheKey (strict: %s)',
+    async (reactStrictMode) => {
+      const keyA = `project-a-${reactStrictMode}`;
+      const keyB = `project-b-${reactStrictMode}`;
+      const options = { manual: true, staleTime: -1 };
+      const peer = renderHook(() => useRequest(request, { ...options, cacheKey: keyB }), {
+        reactStrictMode,
+      });
+      act(() => peer.result.current.mutate('project B'));
+
+      const onSuccess = vi.fn();
+      const hook = renderHook(
+        (cacheKey: string) => useRequest(request, { ...options, cacheKey, onSuccess }),
+        { initialProps: keyA, reactStrictMode },
+      );
+      act(() => hook.result.current.run(1));
+      hook.rerender(keyB);
+      expect(hook.result.current.data).toBe('project B');
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      expect(onSuccess).toHaveBeenCalledWith('success', [1]);
+      expect(hook.result.current.loading).toBe(false);
+      expect(hook.result.current.data).toBe('project B');
+      expect(peer.result.current.data).toBe('project B');
+      await act(async () => {
+        await expect(hook.result.current.runAsync(2)).resolves.toBe('project B');
+      });
+      hook.unmount();
+      peer.unmount();
+      clearCache([keyA, keyB]);
+    },
+  );
+
+  test('a request started without caching should stay uncached when the key is restored', async () => {
+    const setCache = vi.fn();
+    const hook = renderHook(
+      (cacheKey?: string) =>
+        useRequest(request, { manual: true, cacheKey, setCache, getCache: () => undefined }),
+      { initialProps: 'project' },
+    );
+    act(() => hook.result.current.run(1));
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(setCache).toHaveBeenCalledTimes(1);
+
+    hook.rerender(undefined);
+    act(() => hook.result.current.run(1));
+    hook.rerender('project');
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(setCache).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
+
+  test.each(['another-key', undefined])(
+    'does not revive an earlier cache write after switching to %s and back',
+    async (otherKey) => {
+      const setCache = vi.fn();
+      const hook = renderHook(
+        (cacheKey?: string) =>
+          useRequest(request, { manual: true, cacheKey, setCache, getCache: () => undefined }),
+        { initialProps: 'original-key' },
+      );
+      act(() => hook.result.current.run(1));
+      hook.rerender(otherKey);
+      hook.rerender('original-key');
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(hook.result.current.loading).toBe(false);
+      expect(setCache).not.toHaveBeenCalled();
+      hook.unmount();
+    },
+  );
+
+  test('distinguishes identical arguments when onSuccess starts another request', async () => {
+    const setCache = vi.fn();
+    const onSuccess = vi.fn();
+    const hook = renderHook(() =>
+      useRequest(request, {
+        manual: true,
+        cacheKey: 'same-arguments',
+        onSuccess,
+        setCache,
+        getCache: () => undefined,
+      }),
+    );
+    onSuccess.mockImplementationOnce(() => hook.result.current.run(1));
+    act(() => hook.result.current.run(1));
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(setCache).not.toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(onSuccess).toHaveBeenCalledTimes(2);
+    expect(setCache).toHaveBeenCalledTimes(1);
+    expect(setCache).toHaveBeenCalledWith({
+      data: 'success',
+      params: [1],
+      time: expect.any(Number),
+    });
+
+    act(() => hook.result.current.run(1));
+    hook.unmount();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(setCache).toHaveBeenCalledTimes(1);
+  });
+
+  test('can publish a mutation before subscribing without superseding a pending write', async () => {
+    const cacheKey = 'early-mutation';
+    const hook = renderHook(() => {
+      useLayoutEffect(() => {
+        if (result.data === undefined) {
+          result.run(1);
+          result.mutate('optimistic');
+        }
+      });
+      const result = useRequest(request, { cacheKey, manual: true });
+      return result;
+    });
+    const peer = setup(request, { cacheKey, manual: true });
+    expect(peer.result.current.data).toBe('optimistic');
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(peer.result.current.data).toBe('success');
+    hook.unmount();
+    peer.unmount();
+    clearCache(cacheKey);
   });
 
   test('useRequest staleTime should work', async () => {
