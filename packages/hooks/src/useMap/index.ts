@@ -1,8 +1,15 @@
 import { useState } from 'react';
 import useMemoizedFn from '../useMemoizedFn';
+import createCollectionInitializer from '../utils/createCollectionInitializer';
+
+const snapshots = new WeakMap<Iterator<unknown>, Iterable<unknown>>();
 
 function useMap<K, T>(initialValue?: Iterable<readonly [K, T]>) {
-  const getInitValue = () => new Map(initialValue);
+  const getInitValue = createCollectionInitializer(
+    initialValue,
+    (entries) => new Map(entries),
+    snapshots,
+  );
   const [map, setMap] = useState<Map<K, T>>(getInitValue);
 
   const set = (key: K, entry: T) => {
