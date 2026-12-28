@@ -21,7 +21,7 @@ const useAutoRunPlugin: Plugin<any, any[]> = (
     if (hasAutoRun.current) {
       return;
     }
-    if (!manual) {
+    if (!manual && ready) {
       hasAutoRun.current = true;
       if (refreshDepsAction) {
         refreshDepsAction();

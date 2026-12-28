@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import useMemoizedFn from '../useMemoizedFn';
 import usePagination from '../usePagination';
+import useUnmountedRef from '../useUnmountedRef';
 import useUpdateEffect from '../useUpdateEffect';
 
 import type {
@@ -46,6 +47,14 @@ const useAntdTable = <TData extends Data, TParams extends Params>(
   const allFormDataRef = useRef<Record<string, any>>({});
   const defaultDataSourceRef = useRef([]);
   const runSuccessRef = useRef(false);
+  const unmountedRef = useUnmountedRef();
+  const submissionGeneration = useRef(0);
+  useEffect(
+    () => () => {
+      submissionGeneration.current += 1;
+    },
+    [],
+  );
 
   const isAntdV4 = !!form?.getInternalHooks;
 
@@ -128,12 +137,21 @@ const useAntdTable = <TData extends Data, TParams extends Params>(
   };
 
   const _submit = (initPagination?: TParams[0]) => {
+    // A reset can change the form even when ready blocks the next request.
+    const generation = ++submissionGeneration.current;
     if (!ready) {
       return;
     }
+    const isStale = () => unmountedRef.current || submissionGeneration.current !== generation;
     setTimeout(() => {
+      if (isStale()) {
+        return;
+      }
       validateFields()
         .then((values = {}) => {
+          if (isStale()) {
+            return;
+          }
           const pagination = initPagination || {
             pageSize: options.defaultPageSize || 10,
             ...(params?.[0] || {}),
@@ -172,17 +190,15 @@ const useAntdTable = <TData extends Data, TParams extends Params>(
     });
   };
 
+  const initialPagination = {
+    pageSize: options.defaultPageSize ?? 10,
+    current: options.defaultCurrent ?? 1,
+    ...defaultParams?.[0],
+  };
+
   const submit = (e?: any) => {
     e?.preventDefault?.();
-    _submit(
-      runSuccessRef.current
-        ? undefined
-        : {
-            pageSize: options.defaultPageSize || options.defaultParams?.[0]?.pageSize || 10,
-            current: 1,
-            ...(defaultParams?.[0] || {}),
-          },
-    );
+    _submit(runSuccessRef.current ? undefined : initialPagination);
   };
 
   const onTableChange = (pagination: any, filters: any, sorter: any, extra: any) => {
@@ -215,7 +231,7 @@ const useAntdTable = <TData extends Data, TParams extends Params>(
       allFormDataRef.current = defaultParams?.[1] || {};
       restoreForm();
       if (!manual) {
-        _submit(defaultParams?.[0]);
+        _submit(initialPagination);
       }
     }
   }, []);
@@ -240,7 +256,7 @@ const useAntdTable = <TData extends Data, TParams extends Params>(
       }
       allFormDataRef.current = defaultParams?.[1] || {};
       restoreForm();
-      _submit(defaultParams?.[0]);
+      _submit(initialPagination);
     }
   }, [ready]);
 

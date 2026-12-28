@@ -14,6 +14,50 @@ describe('useRetryPlugin', () => {
   let hook: RenderHookResult<any, any>;
   let hook2: RenderHookResult<any, any>;
 
+  test.each(['onSuccess', 'onFinally'] as const)(
+    'does not retry a successful request when %s throws',
+    async (callback) => {
+      const service = vi.fn(async () => 'saved');
+      const error = new Error('callback error');
+      const onError = vi.fn();
+      const setCache = vi.fn();
+      const callbacks = { onSuccess: vi.fn(), onFinally: vi.fn() };
+      callbacks[callback].mockImplementation(() => {
+        throw error;
+      });
+      const { result, unmount } = setUp(service, {
+        manual: true,
+        retryCount: 1,
+        retryInterval: 100,
+        loadingDelay: 50,
+        cacheKey: callback,
+        setCache,
+        onError,
+        ...callbacks,
+      });
+
+      try {
+        await act(async () => {
+          await expect(result.current.runAsync()).rejects.toBe(error);
+          await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(service).toHaveBeenCalledTimes(1);
+        expect(callbacks.onSuccess).toHaveBeenCalledTimes(1);
+        expect(callbacks.onFinally).toHaveBeenCalledTimes(1);
+        expect(callbacks.onFinally).toHaveBeenCalledWith([], 'saved', undefined);
+        expect(onError).not.toHaveBeenCalled();
+        expect(setCache).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ data: 'saved', params: [] }),
+        );
+        expect(result.current.data).toBe('saved');
+        expect(result.current.error).toBeUndefined();
+        expect(result.current.loading).toBe(false);
+      } finally {
+        unmount();
+      }
+    },
+  );
+
   test('useRetryPlugin should work', async () => {
     let errorCallback: any;
     act(() => {
@@ -90,5 +134,32 @@ describe('useRetryPlugin', () => {
     });
     expect(errorCallback).toHaveBeenCalledTimes(2);
     hook2.unmount();
+  });
+
+  test('clears a pending retry when retryCount is disabled', async () => {
+    const service = vi.fn(async () => {
+      throw new Error('failed');
+    });
+    const hook = renderHook(
+      ({ retryCount }) =>
+        useRequest(service, {
+          manual: true,
+          retryCount,
+          retryInterval: 100,
+          onError: () => {},
+        }),
+      { initialProps: { retryCount: 2 } },
+    );
+
+    await act(async () => {
+      await hook.result.current.runAsync().catch(() => {});
+    });
+    hook.rerender({ retryCount: 0 });
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(service).toHaveBeenCalledTimes(1);
+    hook.unmount();
   });
 });
