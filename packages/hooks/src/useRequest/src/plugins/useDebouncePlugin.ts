@@ -58,8 +58,12 @@ const useDebouncePlugin: Plugin<any, any[]> = (
               .catch(reject);
           });
 
-          if (!callbackInvoked && options.trailing === false) {
-            cancelPendingPromise(pendingRejectRef);
+          if (!callbackInvoked) {
+            if (options.trailing === false) {
+              cancelPendingPromise(pendingRejectRef);
+            } else {
+              fetchInstance.queueVersion += 1;
+            }
           }
         });
       };

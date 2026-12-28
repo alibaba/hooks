@@ -14,6 +14,114 @@ describe('useRetryPlugin', () => {
   let hook: RenderHookResult<any, any>;
   let hook2: RenderHookResult<any, any>;
 
+  test.each([0, 1, -1])(
+    'cancel in onError stops retries for a terminal error (retryCount: %s)',
+    async (retryCount) => {
+      const error = new Error('subscription expired');
+      const service = vi.fn(() => Promise.reject(error));
+      const onFinally = vi.fn();
+      const plugin = { onCancel: vi.fn(), onError: vi.fn(), onFinally: vi.fn() };
+      const { result, unmount } = renderHook(() =>
+        useRequest(
+          service,
+          {
+            manual: true,
+            retryCount,
+            retryInterval: 50,
+            loadingDelay: 20,
+            onError: () => result.current.cancel(),
+            onFinally,
+          },
+          [() => plugin],
+        ),
+      );
+      try {
+        // Ignore StrictMode's initial effect cleanup.
+        plugin.onCancel.mockClear();
+        await act(async () => {
+          await expect(result.current.runAsync()).rejects.toBe(error);
+          expect(vi.getTimerCount()).toBe(0);
+          await vi.advanceTimersByTimeAsync(200);
+        });
+        expect(service).toHaveBeenCalledTimes(1);
+        expect(onFinally).toHaveBeenCalledExactlyOnceWith([], undefined, error);
+        expect(plugin.onCancel).toHaveBeenCalledTimes(1);
+        expect(plugin.onError).not.toHaveBeenCalled();
+        expect(plugin.onFinally).not.toHaveBeenCalled();
+        expect(result.current.loading).toBe(false);
+        expect(result.current.error).toBe(error);
+      } finally {
+        unmount();
+      }
+    },
+  );
+
+  test('a retry from the failed run cannot restart a replacement started in onError', async () => {
+    let finishRecovery!: (value: string) => void;
+    const recovery = new Promise<string>((resolve) => {
+      finishRecovery = resolve;
+    });
+    const service = vi.fn((key: string) =>
+      key === 'primary' ? Promise.reject(new Error('unavailable')) : recovery,
+    );
+    const { result, unmount } = setUp(service, {
+      manual: true,
+      retryCount: 1,
+      retryInterval: 50,
+      loadingDelay: 20,
+      onError: () => result.current.run('fallback'),
+    });
+    try {
+      act(() => result.current.run('primary'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(service.mock.calls).toEqual([['primary'], ['fallback']]);
+      expect(result.current.loading).toBe(true);
+      await act(async () => finishRecovery('available'));
+      expect(result.current.data).toBe('available');
+      expect(result.current.loading).toBe(false);
+    } finally {
+      unmount();
+    }
+  });
+
+  test.each([{ throttleWait: 100 }, { debounceWait: 100 }])(
+    'keeps a replacement queued by onError ahead of stale retries with %o',
+    async (options) => {
+      const failure = new Error('unavailable');
+      const service = vi.fn(async (key: string) => key).mockRejectedValueOnce(failure);
+      const onFinally = vi.fn();
+      const { result, unmount } = setUp(service, {
+        ...options,
+        manual: true,
+        retryCount: 1,
+        retryInterval: 50,
+        loadingDelay: 20,
+        onError: () => result.current.run('fallback'),
+        onFinally,
+      });
+
+      try {
+        await act(async () => {
+          const primary = result.current.runAsync('primary');
+          const rejected = expect(primary).rejects.toBe(failure);
+          await vi.advanceTimersByTimeAsync(300);
+          await rejected;
+        });
+        expect(service.mock.calls).toEqual([['primary'], ['fallback']]);
+        expect(onFinally.mock.calls).toEqual([
+          [['primary'], undefined, failure],
+          [['fallback'], 'fallback', undefined],
+        ]);
+        expect(result.current.data).toBe('fallback');
+        expect(result.current.loading).toBe(false);
+      } finally {
+        unmount();
+      }
+    },
+  );
+
   test.each(['onSuccess', 'onFinally'] as const)(
     'does not retry a successful request when %s throws',
     async (callback) => {

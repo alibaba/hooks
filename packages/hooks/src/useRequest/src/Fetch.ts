@@ -9,6 +9,9 @@ export default class Fetch<TData, TParams extends any[]> {
 
   count: number = 0;
 
+  // Queuing a trailing call must not invalidate a request that is still running.
+  queueVersion = 0;
+
   state: FetchState<TData, TParams> = {
     loading: false,
     params: undefined,
@@ -97,12 +100,13 @@ export default class Fetch<TData, TParams extends any[]> {
       });
 
       const { onError } = this.options;
+      const queueVersion = this.queueVersion;
       try {
         try {
           onError?.(error as Error, params);
         } finally {
-          // onError may have started a new request or cancelled this one.
-          if (currentCount === this.count) {
+          // A retry must not replace a new call queued inside onError.
+          if (currentCount === this.count && queueVersion === this.queueVersion) {
             this.runPluginHandler('onError', error, params);
           }
         }
