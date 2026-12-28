@@ -130,6 +130,29 @@ describe('useCountDown', () => {
     expect(onEnd).toHaveBeenCalled();
   });
 
+  test('should call onEnd once when targetDate is a new Date on every render', () => {
+    const onEnd = vi.fn();
+    const end = Date.now() + 3000;
+    const { result } = renderHook(() => useCountDown({ targetDate: new Date(end), onEnd }));
+    expect(result.current[0]).toBe(3000);
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(result.current[0]).toBe(2000);
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(result.current[0]).toBe(0);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
   test('timeLeft should be 0 when target date less than current time', () => {
     const { result } = setup({
       targetDate: Date.now() - 5000,
