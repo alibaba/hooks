@@ -21,6 +21,7 @@ const usePollingPlugin: Plugin<any, any[]> = (
 
   useUpdateEffect(() => {
     if (!pollingInterval) {
+      countRef.current = 0;
       stopPolling();
     }
   }, [pollingInterval]);
@@ -60,6 +61,7 @@ const usePollingPlugin: Plugin<any, any[]> = (
       }
     },
     onCancel: () => {
+      countRef.current = 0;
       stopPolling();
     },
   };
