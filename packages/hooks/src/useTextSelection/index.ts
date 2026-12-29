@@ -99,12 +99,27 @@ function useTextSelection(target?: BasicTarget<Document | Element>): State {
         isInRangeRef.current = el.contains(e.target as Node);
       };
 
+      // 在 target 内按下鼠标，拖到 target 外才松开时，el 收不到 mouseup 事件
+      const documentMouseupHandler = (e: MouseEvent) => {
+        if (el.contains(e.target as Node)) {
+          return;
+        }
+        const selObj = window.getSelection?.();
+        // 选区超出 target 时忽略，避免取到 target 外的文字
+        if (selObj?.rangeCount && el.contains(selObj.getRangeAt(0).commonAncestorContainer)) {
+          mouseupHandler();
+        }
+      };
+
       el.addEventListener('mouseup', mouseupHandler);
+
+      document.addEventListener('mouseup', documentMouseupHandler);
 
       document.addEventListener('mousedown', mousedownHandler);
 
       return () => {
         el.removeEventListener('mouseup', mouseupHandler);
+        document.removeEventListener('mouseup', documentMouseupHandler);
         document.removeEventListener('mousedown', mousedownHandler);
       };
     },

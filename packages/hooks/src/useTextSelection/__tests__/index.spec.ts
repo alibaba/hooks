@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import useTextSelection from '../index';
 
 // test about Resize Observer see https://github.com/que-etc/resize-observer-polyfill/tree/master/tests
@@ -101,5 +101,81 @@ describe('useTextSelection', () => {
     expect(hook.result.current.text).toBe('');
 
     hook.unmount();
+  });
+
+  describe('when the mouse is released outside the target', () => {
+    let container: HTMLDivElement;
+    let target: HTMLParagraphElement;
+    let outside: HTMLParagraphElement;
+
+    beforeEach(() => {
+      container = document.createElement('div');
+      container.innerHTML = '<p>inside</p><p>outside</p>';
+      document.body.appendChild(container);
+      [target, outside] = Array.from(container.querySelectorAll('p'));
+    });
+
+    afterEach(() => {
+      container.remove();
+      vi.restoreAllMocks();
+    });
+
+    function drag(from: Element, to: Element, startNode: Node, endNode: Node) {
+      const range = document.createRange();
+      range.setStart(startNode, 0);
+      range.setEnd(endNode, endNode.textContent!.length);
+      range.getBoundingClientRect = () => new DOMRect(10, 20, 30, 40);
+      vi.spyOn(window, 'getSelection').mockReturnValue({
+        rangeCount: 1,
+        getRangeAt: () => range,
+        removeAllRanges: () => {},
+        toString: () => range.toString(),
+      } as unknown as Selection);
+      act(() => {
+        from.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        to.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      });
+    }
+
+    test('should report the text selected in the target', () => {
+      const { result } = renderHook(() => useTextSelection(target));
+
+      drag(target, outside, target.firstChild!, target.firstChild!);
+
+      expect(result.current).toEqual({
+        text: 'inside',
+        left: 10,
+        top: 20,
+        right: 40,
+        bottom: 60,
+        width: 30,
+        height: 40,
+      });
+    });
+
+    test('should ignore a selection that extends beyond the target', () => {
+      const { result } = renderHook(() => useTextSelection(target));
+
+      drag(target, outside, target.firstChild!, outside.firstChild!);
+
+      expect(result.current.text).toBe('');
+    });
+
+    test('should ignore a selection that starts outside the target', () => {
+      const { result } = renderHook(() => useTextSelection(target));
+
+      drag(outside, outside, target.firstChild!, target.firstChild!);
+
+      expect(result.current.text).toBe('');
+    });
+
+    test('should stop listening after unmount', () => {
+      const removeEventListener = vi.spyOn(document, 'removeEventListener');
+      const { unmount } = renderHook(() => useTextSelection(target));
+
+      unmount();
+
+      expect(removeEventListener).toHaveBeenCalledWith('mouseup', expect.any(Function));
+    });
   });
 });
