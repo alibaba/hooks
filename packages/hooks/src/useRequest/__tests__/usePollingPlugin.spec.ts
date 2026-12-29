@@ -133,4 +133,58 @@ describe('usePollingPlugin', () => {
     });
     expect(errorCallback).toHaveBeenCalledTimes(5);
   });
+
+  test.each(['cancel', 'disable'])(
+    'a restarted poll gets its own retry limit after %s',
+    async (stop) => {
+      const service = vi.fn().mockRejectedValue(new Error('offline'));
+      const { result, rerender, unmount } = renderHook(
+        (interval: number) =>
+          useRequest(service, {
+            manual: true,
+            pollingInterval: interval,
+            pollingWhenHidden: false,
+            pollingErrorRetryCount: 1,
+            onError: vi.fn(),
+          }),
+        { initialProps: 100 },
+      );
+
+      await act(async () => {
+        result.current.run();
+      });
+      if (stop === 'cancel') {
+        act(() => result.current.cancel());
+      } else {
+        rerender(0);
+        rerender(100);
+      }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(service).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        result.current.run();
+      });
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      try {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(service).toHaveBeenCalledTimes(2);
+      } finally {
+        visibility.mockRestore();
+      }
+      await act(async () => {
+        window.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(service).toHaveBeenCalledTimes(3);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(service).toHaveBeenCalledTimes(3);
+      unmount();
+    },
+  );
 });
