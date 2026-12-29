@@ -146,7 +146,7 @@ export default function IndexPage() {
 ### 方案一
 
 第一个解决方案是从代码层面解决，也就是要求我们在写代码的时候，时时能想起来 react-refresh 模式下的怪异行为。
-比如 `useUpdateEffect` 我们就可以在初始化或者热替换时，将 `isMounted` ref 初始化掉。如下：
+ahooks 用 `createUpdateEffect(useEffect)` 实现 `useUpdateEffect`。热更新时，React 会先执行清理函数，把 `isMounted.current` 重置为 `false`。这样，下面的第二个 Effect 再次执行时，就会像首次挂载时一样跳过用户传入的回调。
 
 ```diff
 import { useEffect, useRef } from 'react';
@@ -155,7 +155,9 @@ const useUpdateEffect: typeof useEffect = (effect, deps) => {
   const isMounted = useRef(false);
 
 +  useEffect(() => {
-+  	isMounted.current = false;
++    return () => {
++      isMounted.current = false;
++    };
 +  }, []);
 
   useEffect(() => {
