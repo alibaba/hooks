@@ -17,7 +17,7 @@ const useFavicon = (href: string) => {
 
     const cutUrl = href.replace(/[?#].*$/, '').split('.');
 
-    const imgSuffix = cutUrl[cutUrl.length - 1].toLocaleUpperCase() as ImgTypes;
+    const imgSuffix = cutUrl[cutUrl.length - 1].toUpperCase() as ImgTypes;
 
     const link =
       document.querySelector<HTMLLinkElement>("link[rel*='icon']") ||

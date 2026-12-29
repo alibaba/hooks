@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import useFavicon from '../index';
 
 describe('useFavicon', () => {
@@ -38,4 +38,24 @@ describe('useFavicon', () => {
       expect(link?.getAttribute('href')).toBe(url);
     },
   );
+
+  test.each([
+    ['favicon.ico', 'image/x-icon'],
+    ['favicon.gif', 'image/gif'],
+  ])('should resolve %s with a Turkish default locale', (url, type) => {
+    const upper = String.prototype.toLocaleUpperCase;
+    const localized = vi.spyOn(String.prototype, 'toLocaleUpperCase').mockImplementation(function (
+      this: string,
+      locales?: Intl.LocalesArgument,
+    ) {
+      return upper.call(this, locales ?? 'tr');
+    });
+
+    try {
+      renderHook(() => useFavicon(url));
+      expect(document.querySelector("link[rel*='icon']")?.getAttribute('type')).toBe(type);
+    } finally {
+      localized.mockRestore();
+    }
+  });
 });
