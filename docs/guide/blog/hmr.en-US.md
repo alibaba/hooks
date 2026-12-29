@@ -149,7 +149,7 @@ As the code above, during the hot replacement, `isUnmount.current` becomes `true
 
 The first solution is to solve it from the code, that is, when we write code, we can always remember the weird behavior in react-refresh mode.
 
-For example, with `useUpdateEffect`, we can initialize the `isMounted` ref during initialization or hot replacement. as follows:
+ahooks implements `useUpdateEffect` with `createUpdateEffect(useEffect)`. During Fast Refresh, React runs the cleanup function that resets `isMounted.current` to `false`. When the second Effect runs again, it skips the callback just as it did on the first mount.
 
 ```diff
 import { useEffect, useRef } from 'react';
@@ -158,7 +158,9 @@ const useUpdateEffect: typeof useEffect = (effect, deps) => {
   const isMounted = useRef(false);
 
 +  useEffect(() => {
-+  	isMounted.current = false;
++    return () => {
++      isMounted.current = false;
++    };
 +  }, []);
 
   useEffect(() => {
