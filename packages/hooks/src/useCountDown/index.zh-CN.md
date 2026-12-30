@@ -30,6 +30,8 @@ useCountDown 的精度为毫秒，可能会造成以下几个问题
 
 如果同时传了 `leftTime` 和 `targetDate`，则会忽略 `targetDate`，以 `leftTime` 为主
 
+当需要用相同的 `leftTime` 重新开始倒计时时，请先将 `leftTime` 重置为 `undefined` 或 `0`，再设置新的剩余时间。React 不会因为相同的状态值触发更新。需要每次设置相同时间都重新开始时，可以改用每次生成新值的 `targetDate`。
+
 ## API
 
 ```typescript
