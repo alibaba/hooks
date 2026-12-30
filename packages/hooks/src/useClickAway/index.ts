@@ -12,17 +12,20 @@ export interface UseClickAwayOptions {
   eventName?: UseClickAwayEventName;
   /** Whether the away listener is active. Defaults to `true`. */
   enabled?: boolean;
+  /** Options passed to addEventListener, such as capture. */
+  eventOptions?: AddEventListenerOptions;
 }
 
 const normalizeOptions = (
   options: UseClickAwayEventName | UseClickAwayOptions,
-): Required<Pick<UseClickAwayOptions, 'eventName' | 'enabled'>> => {
+): Required<Pick<UseClickAwayOptions, 'eventName' | 'enabled' | 'eventOptions'>> => {
   if (typeof options === 'string' || Array.isArray(options)) {
-    return { eventName: options, enabled: true };
+    return { eventName: options, enabled: true, eventOptions: {} };
   }
   return {
     eventName: options.eventName ?? 'click',
     enabled: options.enabled ?? true,
+    eventOptions: options.eventOptions ?? {},
   };
 };
 
@@ -32,7 +35,7 @@ const useClickAway = <T extends Event = Event>(
   eventNameOrOptions: UseClickAwayEventName | UseClickAwayOptions = 'click',
 ) => {
   const onClickAwayRef = useLatest(onClickAway);
-  const { eventName, enabled } = normalizeOptions(eventNameOrOptions);
+  const { eventName, enabled, eventOptions } = normalizeOptions(eventNameOrOptions);
 
   useEffectWithTarget(
     () => {
@@ -58,16 +61,16 @@ const useClickAway = <T extends Event = Event>(
       const eventNames = Array.isArray(eventName) ? eventName : [eventName];
 
       eventNames.forEach((event) => {
-        documentOrShadow.addEventListener(event, handler);
+        documentOrShadow.addEventListener(event, handler, eventOptions);
       });
 
       return () => {
         eventNames.forEach((event) => {
-          documentOrShadow.removeEventListener(event, handler);
+          documentOrShadow.removeEventListener(event, handler, eventOptions);
         });
       };
     },
-    [...(Array.isArray(eventName) ? eventName : [eventName]), enabled],
+    [...(Array.isArray(eventName) ? eventName : [eventName]), enabled, eventOptions],
     target,
   );
 };
