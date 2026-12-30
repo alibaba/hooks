@@ -34,7 +34,7 @@
   "dependencies": {
     "@babel/runtime": "^7.21.0",
     "ahooks": "workspace:^3.4.1",
-    "query-string": "^8.1.0",
+    "query-string": "^9.3.1",
     "tslib": "^2.4.1"
   },
   "peerDependencies": {
