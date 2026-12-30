@@ -4,15 +4,16 @@ import type { Plugin, Timeout } from '../types';
 const useLoadingDelayPlugin: Plugin<any, any[]> = (fetchInstance, { loadingDelay, ready }) => {
   const timerRef = useRef<Timeout>(undefined);
 
-  if (!loadingDelay) {
-    return {};
-  }
-
   const cancelTimeout = () => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
+      timerRef.current = undefined;
     }
   };
+
+  if (!loadingDelay) {
+    return { onFinally: cancelTimeout, onCancel: cancelTimeout };
+  }
 
   return {
     onBefore: () => {
@@ -33,12 +34,8 @@ const useLoadingDelayPlugin: Plugin<any, any[]> = (fetchInstance, { loadingDelay
         loading: false,
       };
     },
-    onFinally: () => {
-      cancelTimeout();
-    },
-    onCancel: () => {
-      cancelTimeout();
-    },
+    onFinally: cancelTimeout,
+    onCancel: cancelTimeout,
   };
 };
 

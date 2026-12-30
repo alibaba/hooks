@@ -78,4 +78,29 @@ describe('useLoadingDelayPlugin', () => {
 
     expect(hook.result.current.loading).toBe(true);
   });
+
+  test('does not start a delay when ready is false', () => {
+    hook = setUp(request, { ready: false, loadingDelay: 500 });
+    act(() => {
+      hook.result.current.run();
+      vi.advanceTimersByTime(500);
+    });
+    expect(hook.result.current.loading).toBe(false);
+  });
+
+  test.each(['finish', 'cancel'])('clears a disabled delay on %s', async (action) => {
+    hook = setUp(request, { loadingDelay: 2000 });
+    hook.rerender({ loadingDelay: 0 });
+    if (action === 'cancel') {
+      act(() => hook.result.current.cancel());
+    }
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(hook.result.current.loading).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(hook.result.current.loading).toBe(false);
+  });
 });
