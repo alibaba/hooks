@@ -56,8 +56,6 @@ function useResponsive() {
   if (isBrowser && !listening) {
     info = {};
     calculate();
-    window.addEventListener('resize', handleResize);
-    listening = true;
   }
   const [state, setState] = useState<ResponsiveInfo>(info);
 
@@ -66,11 +64,11 @@ function useResponsive() {
       return;
     }
 
-    // In React 18's StrictMode, useEffect perform twice, resize listener is remove, so handleResize is never perform.
-    // https://github.com/alibaba/hooks/issues/1910
+    // An abandoned render has no cleanup. Subscribe only after commit.
     if (!listening) {
       window.addEventListener('resize', handleResize);
       listening = true;
+      calculate();
     }
 
     const subscriber = () => {
