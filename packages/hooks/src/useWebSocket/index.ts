@@ -92,16 +92,16 @@ function useWebSocket(socketUrl: string, options: Options = {}): Result {
         return;
       }
       reconnect();
-      onErrorRef.current?.(event, ws);
       setReadyState(ws.readyState || ReadyState.Closed);
+      onErrorRef.current?.(event, ws);
     };
     ws.onopen = (event) => {
       if (websocketRef.current !== ws) {
         return;
       }
-      onOpenRef.current?.(event, ws);
       reconnectTimesRef.current = 0;
       setReadyState(ws.readyState || ReadyState.Open);
+      onOpenRef.current?.(event, ws);
     };
     ws.onmessage = (message: WebSocketEventMap['message']) => {
       if (websocketRef.current !== ws) {
