@@ -130,6 +130,36 @@ describe('useWebSocket', () => {
       vi.useRealTimers();
     });
 
+    test.each(['open', 'error'] as const)(
+      'keeps a replacement connecting after an %s callback',
+      (event) => {
+        stubSocket(ReadyState.Connecting);
+        const reconnect = () => result.current.connect();
+        const { result, unmount } = renderHook(
+          () => useWebSocket(wsUrl, { onOpen: reconnect, onError: reconnect }),
+          { reactStrictMode },
+        );
+        const first = result.current.webSocketIns;
+        assert.isDefined(first);
+        Object.assign(first, {
+          readyState: event === 'open' ? ReadyState.Open : ReadyState.Closed,
+        });
+        act(() => {
+          if (event === 'open') {
+            first.onopen?.(new Event('open'));
+          } else {
+            first.onerror?.(new Event('error'));
+          }
+        });
+        const next = result.current.webSocketIns;
+        assert.isDefined(next);
+        expect(next).not.toBe(first);
+        expect(next.readyState).toBe(ReadyState.Connecting);
+        expect(result.current.readyState).toBe(ReadyState.Connecting);
+        unmount();
+      },
+    );
+
     test('closes the active connection when its automatic URL is cleared', async () => {
       const server = new WS(wsUrl);
       const { result, rerender, unmount } = renderHook((url) => useWebSocket(url), {
