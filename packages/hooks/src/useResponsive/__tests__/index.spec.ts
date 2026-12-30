@@ -1,4 +1,5 @@
-import { useLayoutEffect } from 'react';
+import { render } from '@testing-library/react';
+import { createElement, Suspense, useLayoutEffect } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as browser from '../../utils/isBrowser';
 import { act, cleanup, renderHook } from '../../utils/tests';
@@ -16,6 +17,30 @@ describe('useResponsive', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     configResponsive({ xs: 0, sm: 576, md: 768, lg: 992, xl: 1200 });
+  });
+
+  test('does not subscribe when a suspended render never commits', () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    const pending = new Promise<void>(() => {});
+    function Pending(): never {
+      useResponsive();
+      throw pending;
+    }
+    const view = render(createElement(Suspense, { fallback: null }, createElement(Pending)));
+    view.unmount();
+    expect(add).not.toHaveBeenCalledWith('resize', expect.any(Function));
+  });
+
+  test('picks up width changes between render and subscription', () => {
+    changeWidth(1024);
+    const { result } = renderHook(() => {
+      const info = useResponsive();
+      useLayoutEffect(() => {
+        vi.stubGlobal('innerWidth', 300);
+      }, []);
+      return info;
+    });
+    expect(result.current.lg).toBe(false);
   });
 
   test('should response to window width changes', () => {
