@@ -33,7 +33,15 @@ function useSelections<T>(items: T[], options?: T[] | Options<T>) {
     [itemKey],
   );
 
-  const [selected, setSelected] = useState<T[]>(defaultSelected);
+  // A batch can edit the map and then restore the original array. Give the
+  // restored selection its own state object so the map is rebuilt on commit.
+  const [selection, setSelection] = useState({ selected: defaultSelected });
+  const setSelected = useCallback<React.Dispatch<React.SetStateAction<T[]>>>((action) => {
+    setSelection((current) => {
+      const selected = typeof action === 'function' ? action(current.selected) : action;
+      return selected === current.selected ? current : { selected };
+    });
+  }, []);
 
   const getSelectedMap = useCallback(
     (values: T[]) => {
@@ -48,7 +56,10 @@ function useSelections<T>(items: T[], options?: T[] | Options<T>) {
     [getKey],
   );
 
-  const selectedMap = useMemo(() => getSelectedMap(selected), [selected, getSelectedMap]);
+  const selectedMap = useMemo(
+    () => getSelectedMap(selection.selected),
+    [selection, getSelectedMap],
+  );
 
   const updateSelected = (update: (map: Map<React.Key, T>) => void) => {
     // Keep imperative reads in the same event working. React's queue still owns the state.
@@ -132,7 +143,7 @@ function useSelections<T>(items: T[], options?: T[] | Options<T>) {
   };
 
   return {
-    selected,
+    selected: selection.selected,
     noneSelected,
     allSelected,
     partiallySelected,
