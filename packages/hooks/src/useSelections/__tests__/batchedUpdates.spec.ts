@@ -27,6 +27,45 @@ describe('batched selection updates', () => {
     expect(result.current.selected).toEqual(expected);
   });
 
+  test('keeps the current result when the selection does not change', () => {
+    const { result } = renderHook(() => useSelections([1, 2], {}));
+    const initial = result.current;
+
+    act(() => {
+      initial.setSelected((previous) => previous);
+    });
+
+    expect(result.current).toBe(initial);
+  });
+
+  test('restoring the same array after clearAll also restores item membership', () => {
+    const items = [1, 2];
+    const { result } = renderHook(() => useSelections(items, items));
+
+    act(() => {
+      result.current.clearAll();
+      result.current.setSelected(items);
+    });
+
+    expect(result.current.selected).toBe(items);
+    expect(result.current.allSelected).toBe(true);
+    expect(result.current.isSelected(1)).toBe(true);
+  });
+
+  test('a functional update can restore the original selection after a toggle', () => {
+    const selected = [1];
+    const { result } = renderHook(() => useSelections([1, 2], selected));
+
+    act(() => {
+      result.current.toggle(2);
+      expect(result.current.isSelected(2)).toBe(true);
+      result.current.setSelected(() => selected);
+    });
+
+    expect(result.current.selected).toBe(selected);
+    expect(result.current.isSelected(2)).toBe(false);
+  });
+
   test('two toggleAll calls restore the selection outside the current page', () => {
     const { result } = renderHook(() => useSelections([1, 2], [4]));
 
