@@ -110,6 +110,10 @@ function useLongPress(
       };
 
       const onPointerDown = (event: PointerEvent) => {
+        // Only the primary button starts a press, like a native click.
+        if (event.button > 0) {
+          return;
+        }
         if (activePointerIdRef.current !== undefined || event.isPrimary === false) {
           return;
         }
@@ -160,6 +164,9 @@ function useLongPress(
 
       const onMouseDown = (event: MouseEvent) => {
         if ((event as any)?.sourceCapabilities?.firesTouchEvents) {
+          return;
+        }
+        if (event?.button > 0) {
           return;
         }
 

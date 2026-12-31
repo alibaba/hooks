@@ -152,6 +152,28 @@ describe('useLongPress', () => {
     expect(events['mousemove']).toBeUndefined();
   });
 
+  test.each(['pointer', 'mouse'])('ignores non-primary buttons (%s)', (input) => {
+    vi.stubGlobal('PointerEvent', input === 'pointer' ? MockPointerEvent : undefined);
+    const Press = input === 'pointer' ? MockPointerEvent : MouseEvent;
+    const target = document.createElement('button');
+    const onLongPress = vi.fn();
+    const onClick = vi.fn();
+    const onLongPressEnd = vi.fn();
+    renderHook(() => useLongPress(onLongPress, target, { onClick, onLongPressEnd }));
+
+    for (const button of [1, 2]) {
+      for (const duration of [0, 350]) {
+        target.dispatchEvent(new Press(`${input}down`, { button }));
+        vi.advanceTimersByTime(duration);
+        target.dispatchEvent(new Press(`${input}up`, { button }));
+      }
+    }
+
+    expect(onLongPress).not.toHaveBeenCalled();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onLongPressEnd).not.toHaveBeenCalled();
+  });
+
   test(`should not work when target don't support addEventListener method`, () => {
     Object.defineProperty(mockTarget, 'addEventListener', {
       get() {
