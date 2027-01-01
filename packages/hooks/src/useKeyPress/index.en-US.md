@@ -73,7 +73,7 @@ useKeyPress(
 2. Modifier keys
 
 ```text
-ctrl
+ctrl (control)
 alt
 shift
 meta

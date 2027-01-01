@@ -184,6 +184,39 @@ describe('useKeyPress ', () => {
     expect(callback).toHaveBeenCalled();
   });
 
+  test.each([
+    ['control.c', { key: 'c', keyCode: 67, ctrlKey: true }],
+    ['Control.c', { key: 'c', keyCode: 67, ctrlKey: true }],
+    ['Shift.Enter', { key: 'Enter', keyCode: 13, shiftKey: true }],
+    ['Alt.ArrowUp', { key: 'ArrowUp', keyCode: 38, altKey: true }],
+    ['Meta.Control.c', { key: 'c', keyCode: 67, metaKey: true, ctrlKey: true }],
+  ])('%s should match a combination with standard key names', (keyFilter, event) => {
+    const exactCallback = vi.fn();
+    const hook1 = renderHook(() => useKeyPress(keyFilter, callback));
+    const hook2 = renderHook(() => useKeyPress(keyFilter, exactCallback, { exactMatch: true }));
+
+    fireEvent.keyDown(document, { key: event.key, keyCode: event.keyCode });
+    expect(callback).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document, event);
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith(expect.anything(), keyFilter);
+    expect(exactCallback).toHaveBeenCalledTimes(1);
+    hook1.unmount();
+    hook2.unmount();
+  });
+
+  test('a standard modifier name alone should not match other keys pressed with it', () => {
+    const { unmount } = renderHook(() => useKeyPress(['Shift', 'control'], callback));
+
+    fireEvent.keyDown(document, { key: 'A', keyCode: 65, shiftKey: true });
+    fireEvent.keyDown(document, { key: 'c', keyCode: 67, ctrlKey: true });
+    expect(callback).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: 'Shift', keyCode: 16, shiftKey: true });
+    expect(callback).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
   test('modifier key keyup should respect other held modifiers with exactMatch', async () => {
     renderHook(() =>
       useKeyPress(['shift'], callback, {

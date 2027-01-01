@@ -189,10 +189,13 @@ function genFilterKey(event: KeyboardEvent, keyFilter: KeyType, exactMatch: bool
   let genLen = 0;
 
   for (const key of genArr) {
+    const keyName = key.toLowerCase();
+    // In a combination modifiers also match by their standard names. Alone, "Shift" still means only its own key.
+    const modifierName = genArr.length === 1 ? key : keyName === 'control' ? 'ctrl' : keyName;
     // 组合键
-    const genModifier = (modifierKey as any)[key];
+    const genModifier = (modifierKey as any)[modifierName];
     // keyCode 别名
-    const aliasKeyCode: number | number[] = (aliasKeyCodeMap as any)[key.toLowerCase()];
+    const aliasKeyCode: number | number[] = (aliasKeyCodeMap as any)[keyName];
 
     if ((genModifier && genModifier(event)) || (aliasKeyCode && aliasKeyCode === event.keyCode)) {
       genLen++;

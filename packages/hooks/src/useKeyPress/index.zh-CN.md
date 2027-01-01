@@ -73,7 +73,7 @@ useKeyPress(
 2. 修饰键
 
 ```text
-ctrl
+ctrl (control)
 alt
 shift
 meta
