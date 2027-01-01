@@ -92,7 +92,8 @@ const aliasKeyCodeMap = {
   z: 90,
   leftwindowkey: 91,
   rightwindowkey: 92,
-  meta: isAppleDevice ? [91, 93] : [91, 92],
+  // macOS: Chrome and Safari report 91 (left) and 93 (right), Firefox reports 224 for both.
+  meta: isAppleDevice ? [91, 93, 224] : [91, 92],
   // Legacy alias kept for compatibility; standard name is "contextmenu".
   selectkey: 93,
   contextmenu: 93,
@@ -163,8 +164,12 @@ function countKeyByEvent(event: KeyboardEvent) {
     return total;
   }, 0);
 
-  // 16 17 18 91 92 是修饰键的 keyCode，如果 keyCode 是修饰键，那么激活数量就是修饰键的数量，如果不是，那么就需要 +1
-  return [16, 17, 18, 91, 92].includes(event.keyCode) ? countOfModifier : countOfModifier + 1;
+  // 16 17 18 和 meta 键是修饰键的 keyCode，如果 keyCode 是修饰键，那么激活数量就是修饰键的数量，如果不是，那么就需要 +1
+  // The menu key also reports 93, so a meta keyCode only counts when meta is active.
+  const isModifier =
+    [16, 17, 18].includes(event.keyCode) ||
+    (aliasKeyCodeMap.meta.includes(event.keyCode) && modifierKey.meta(event));
+  return isModifier ? countOfModifier : countOfModifier + 1;
 }
 
 /**
