@@ -2,18 +2,18 @@ import { useCallback, useEffect, useRef } from 'react';
 import useLatest from '../useLatest';
 import { isNumber } from '../utils';
 
-interface Handle {
-  id: ReturnType<typeof setInterval> | ReturnType<typeof requestAnimationFrame>;
-}
+type Handle = { kind: 'timer'; id: ReturnType<typeof setInterval> } | { kind: 'frame'; id: number };
 
-const setRafInterval = (callback: () => void, delay: number = 0): Handle => {
-  if (typeof requestAnimationFrame === 'undefined') {
+const setRafInterval = (callback: () => void, delay: number): Handle => {
+  if (typeof requestAnimationFrame !== 'function' || typeof cancelAnimationFrame !== 'function') {
     return {
+      kind: 'timer',
       id: setInterval(callback, delay),
     };
   }
   let start = Date.now();
   const handle: Handle = {
+    kind: 'frame',
     id: 0,
   };
   const loop = () => {
@@ -28,12 +28,8 @@ const setRafInterval = (callback: () => void, delay: number = 0): Handle => {
   return handle;
 };
 
-const cancelAnimationFrameIsNotDefined = (t: any): t is ReturnType<typeof setTimeout> => {
-  return typeof cancelAnimationFrame === 'undefined';
-};
-
 const clearRafInterval = (handle: Handle) => {
-  if (cancelAnimationFrameIsNotDefined(handle.id)) {
+  if (handle.kind === 'timer') {
     return clearInterval(handle.id);
   }
   cancelAnimationFrame(handle.id);
